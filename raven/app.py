@@ -1,3 +1,4 @@
+"""RAVEN RF System GUI Application"""
 import sys
 
 from PyQt5.QtWidgets import (
