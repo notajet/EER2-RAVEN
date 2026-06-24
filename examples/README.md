@@ -12,6 +12,6 @@ Connects to the AIR7201-B, configures the receiver and captures one block of com
 
 Captures I/Q samples and saves them to a file for later processing.
 
-### 03_plot_psd.py
+### 03_psd.py
 
 Calculates and displays the frequency-domain power spectrum from received or recorded I/Q samples.
