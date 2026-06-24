@@ -46,9 +46,15 @@ class SpectrumCanvas(FigureCanvasQTAgg):
     """Matplotlib canvas containing a spectrum and spectrogram."""
 
     def __init__(self, parent=None):
-        self.figure = Figure(figsize=(9, 7))
+        self.figure = Figure(
+            figsize=(9, 7),
+            facecolor="#0a1118",
+        )
 
-        FigureCanvasQTAgg.__init__(self, self.figure)
+        FigureCanvasQTAgg.__init__(
+            self,
+            self.figure,
+        )
 
         self.setParent(parent)
 
@@ -58,7 +64,49 @@ class SpectrumCanvas(FigureCanvasQTAgg):
         self.spectrum_line = None
         self.spectrogram_image = None
 
-        self.figure.tight_layout(pad=3.0)
+        self.apply_dark_style()
+
+        self.figure.tight_layout(
+            pad=3.0
+        )
+
+    def apply_dark_style(self):
+        """Apply the RAVEN dark appearance to both plots."""
+
+        for axis in [
+            self.spectrum_axis,
+            self.spectrogram_axis,
+        ]:
+            axis.set_facecolor(
+                "#071018"
+            )
+
+            axis.tick_params(
+                colors="#9fb3c3"
+            )
+
+            axis.xaxis.label.set_color(
+                "#c8d4dc"
+            )
+
+            axis.yaxis.label.set_color(
+                "#c8d4dc"
+            )
+
+            axis.title.set_color(
+                "#22b8e6"
+            )
+
+            axis.grid(
+                True,
+                color="#263b49",
+                alpha=0.6,
+            )
+
+            for spine in axis.spines.values():
+                spine.set_color(
+                    "#344654"
+                )
 
     def initialise_plots(
         self,
@@ -71,13 +119,17 @@ class SpectrumCanvas(FigureCanvasQTAgg):
         self.spectrum_axis.clear()
         self.spectrogram_axis.clear()
 
+        self.apply_dark_style()
+
         self.spectrum_line, = self.spectrum_axis.plot(
             frequency_axis_mhz,
             initial_spectrum,
+            color="#22b8e6",
+            linewidth=1.0,
         )
 
         self.spectrum_axis.set_title(
-            "Live RF Spectrum"
+            "LIVE RF SPECTRUM"
         )
 
         self.spectrum_axis.set_xlabel(
@@ -88,8 +140,6 @@ class SpectrumCanvas(FigureCanvasQTAgg):
             "Power (dB)"
         )
 
-        self.spectrum_axis.grid(True)
-
         frequency_minimum = frequency_axis_mhz[0]
         frequency_maximum = frequency_axis_mhz[-1]
 
@@ -97,6 +147,7 @@ class SpectrumCanvas(FigureCanvasQTAgg):
             spectrogram_data,
             aspect="auto",
             origin="lower",
+            cmap="inferno",
             extent=[
                 frequency_minimum,
                 frequency_maximum,
@@ -106,7 +157,7 @@ class SpectrumCanvas(FigureCanvasQTAgg):
         )
 
         self.spectrogram_axis.set_title(
-            "RF Spectrogram"
+            "RF SPECTROGRAM"
         )
 
         self.spectrogram_axis.set_xlabel(
@@ -117,7 +168,10 @@ class SpectrumCanvas(FigureCanvasQTAgg):
             "Recent captures"
         )
 
-        self.figure.tight_layout(pad=3.0)
+        self.figure.tight_layout(
+            pad=3.0
+        )
+
         self.draw()
 
     def update_plots(
@@ -149,8 +203,13 @@ class SpectrumCanvas(FigureCanvasQTAgg):
             frequency_axis_mhz[-1],
         )
 
-        spectrum_minimum = np.min(spectrum_data)
-        spectrum_maximum = np.max(spectrum_data)
+        spectrum_minimum = np.min(
+            spectrum_data
+        )
+
+        spectrum_maximum = np.max(
+            spectrum_data
+        )
 
         self.spectrum_axis.set_ylim(
             spectrum_minimum - 5,
@@ -170,10 +229,30 @@ class SpectrumCanvas(FigureCanvasQTAgg):
             ]
         )
 
-        self.spectrogram_image.set_clim(
-            np.percentile(spectrogram_data, 5),
-            np.percentile(spectrogram_data, 99),
-        )
+        valid_history = spectrogram_data[
+            np.isfinite(spectrogram_data)
+        ]
+
+        if valid_history.size > 0:
+            colour_minimum = np.percentile(
+                valid_history,
+                5,
+            )
+
+            colour_maximum = np.percentile(
+                valid_history,
+                99,
+            )
+
+            if colour_maximum <= colour_minimum:
+                colour_maximum = (
+                    colour_minimum + 1.0
+                )
+
+            self.spectrogram_image.set_clim(
+                colour_minimum,
+                colour_maximum,
+            )
 
         self.draw_idle()
 
@@ -188,7 +267,10 @@ class RavenMainWindow(QMainWindow):
             "RAVEN — Edge-Based Cognitive RF System"
         )
 
-        self.resize(1250, 800)
+        self.resize(
+            1250,
+            800,
+        )
 
         self.sdr = None
         self.rx_stream = None
@@ -218,17 +300,39 @@ class RavenMainWindow(QMainWindow):
         """Create the dashboard interface."""
 
         central_widget = QWidget()
-        main_layout = QHBoxLayout(central_widget)
+        main_layout = QHBoxLayout(
+            central_widget
+        )
+
+        main_layout.setContentsMargins(
+            18,
+            12,
+            18,
+            12,
+        )
+
+        main_layout.setSpacing(
+            18
+        )
 
         # ----------------------------------------------------------
         # Left control panel
         # ----------------------------------------------------------
 
         control_panel = QWidget()
-        control_panel.setMaximumWidth(310)
+        control_panel.setMaximumWidth(
+            310
+        )
 
         control_layout = QVBoxLayout(
             control_panel
+        )
+
+        control_layout.setContentsMargins(
+            0,
+            0,
+            0,
+            0,
         )
 
         scan_heading = QLabel(
@@ -257,10 +361,6 @@ class RavenMainWindow(QMainWindow):
             "20"
         )
 
-        self.gain_input = QLineEdit(
-            "16"
-        )
-
         settings_form.addRow(
             "Centre frequency (MHz)",
             self.frequency_input,
@@ -276,13 +376,20 @@ class RavenMainWindow(QMainWindow):
             self.bandwidth_input,
         )
 
-        settings_form.addRow(
-            "Gain (dB)",
-            self.gain_input,
-        )
-
         control_layout.addLayout(
             settings_form
+        )
+
+        self.agc_label = QLabel(
+            "Gain control: Automatic"
+        )
+
+        self.agc_label.setObjectName(
+            "informationLabel"
+        )
+
+        control_layout.addWidget(
+            self.agc_label
         )
 
         self.start_button = QPushButton(
@@ -356,12 +463,24 @@ class RavenMainWindow(QMainWindow):
         control_layout.addStretch()
 
         # ----------------------------------------------------------
-        # Spectrum display
+        # Spectrum and spectrogram panel
         # ----------------------------------------------------------
 
         display_panel = QWidget()
+
+        display_panel.setObjectName(
+            "displayPanel"
+        )
+
         display_layout = QVBoxLayout(
             display_panel
+        )
+
+        display_layout.setContentsMargins(
+            8,
+            8,
+            8,
+            8,
         )
 
         self.spectrum_canvas = SpectrumCanvas(
@@ -397,10 +516,19 @@ class RavenMainWindow(QMainWindow):
 
         self.setStyleSheet(
             """
+            QMainWindow {
+                background-color: #0d1821;
+            }
+
             QWidget {
-                background-color: #101820;
+                background-color: #0d1821;
                 color: #e8eef3;
                 font-size: 14px;
+            }
+
+            #displayPanel {
+                background-color: #0a1118;
+                border: 1px solid #263b49;
             }
 
             #panelHeading {
@@ -411,29 +539,49 @@ class RavenMainWindow(QMainWindow):
                 padding-bottom: 8px;
             }
 
+            #informationLabel {
+                color: #8295a5;
+                padding: 5px;
+            }
+
             QLineEdit {
-                background-color: #1a2732;
-                border: 1px solid #3a4c5c;
+                background-color: #162631;
+                border: 1px solid #355063;
                 border-radius: 3px;
                 padding: 7px;
+                color: #e8eef3;
+            }
+
+            QLineEdit:focus {
+                border: 1px solid #22b8e6;
             }
 
             QPushButton {
-                background-color: #087fa8;
+                background-color: #078eb8;
                 border: none;
                 border-radius: 4px;
                 padding: 10px;
+                color: white;
                 font-weight: bold;
             }
 
             QPushButton:hover {
-                background-color: #0b9acb;
+                background-color: #0aa4d4;
+            }
+
+            QPushButton:pressed {
+                background-color: #066b8c;
             }
 
             #diagnosticLabel {
-                background-color: #18232d;
-                border: 1px solid #2d4050;
+                background-color: #162631;
+                border: 1px solid #355063;
                 padding: 8px;
+            }
+
+            QStatusBar {
+                background-color: #071018;
+                color: #aebfca;
             }
             """
         )
@@ -454,22 +602,24 @@ class RavenMainWindow(QMainWindow):
 
         try:
             centre_frequency = (
-                float(self.frequency_input.text())
+                float(
+                    self.frequency_input.text()
+                )
                 * 1e6
             )
 
             sample_rate = (
-                float(self.sample_rate_input.text())
+                float(
+                    self.sample_rate_input.text()
+                )
                 * 1e6
             )
 
             bandwidth = (
-                float(self.bandwidth_input.text())
+                float(
+                    self.bandwidth_input.text()
+                )
                 * 1e6
-            )
-
-            gain = float(
-                self.gain_input.text()
             )
 
         except ValueError:
@@ -477,6 +627,10 @@ class RavenMainWindow(QMainWindow):
                 "Invalid receiver settings"
             )
             return
+
+        self.start_button.setEnabled(
+            False
+        )
 
         try:
             self.sdr = SoapySDR.Device(
@@ -503,27 +657,20 @@ class RavenMainWindow(QMainWindow):
                     0,
                     bandwidth,
                 )
-            except RuntimeError:
+
+            except Exception as error:
                 print(
-                    "Receiver bandwidth setting was not accepted."
+                    "Bandwidth setting not accepted: {}".format(
+                        error
+                    )
                 )
 
-            try:
-                self.sdr.setGainMode(
-                    SOAPY_SDR_RX,
-                    0,
-                    False,
-                )
-
-                self.sdr.setGain(
-                    SOAPY_SDR_RX,
-                    0,
-                    gain,
-                )
-            except RuntimeError:
-                print(
-                    "Manual gain setting was not accepted."
-                )
+            # Use automatic gain control for the initial live test.
+            self.sdr.setGainMode(
+                SOAPY_SDR_RX,
+                0,
+                True,
+            )
 
             self.rx_stream = self.sdr.setupStream(
                 SOAPY_SDR_RX,
@@ -547,15 +694,20 @@ class RavenMainWindow(QMainWindow):
                 0.0
             )
 
+            self.spectrum_canvas.spectrum_line = None
+            self.spectrum_canvas.spectrogram_image = None
+
             self.is_receiving = True
 
-            # Approximately four display updates per second.
+            # Approximately four updates per second.
             self.receive_timer.start(
                 250
             )
 
             self.statusBar().showMessage(
-                "AIR7201-B | Status: Receiving"
+                "AIR7201-B | Status: Receiving at {:.3f} MHz".format(
+                    centre_frequency / 1e6
+                )
             )
 
         except Exception as error:
@@ -582,7 +734,10 @@ class RavenMainWindow(QMainWindow):
 
         self.is_receiving = False
 
-        if self.sdr is not None and self.rx_stream is not None:
+        if (
+            self.sdr is not None
+            and self.rx_stream is not None
+        ):
             try:
                 self.sdr.deactivateStream(
                     self.rx_stream
@@ -599,6 +754,10 @@ class RavenMainWindow(QMainWindow):
 
         self.rx_stream = None
         self.sdr = None
+
+        self.start_button.setEnabled(
+            True
+        )
 
     def update_rf_display(self):
         """Receive one block and update both RF plots."""
@@ -625,6 +784,8 @@ class RavenMainWindow(QMainWindow):
                     error
                 )
             )
+
+            self.stop_receiver()
             return
 
         received_samples = result.ret
@@ -643,14 +804,19 @@ class RavenMainWindow(QMainWindow):
 
         i_samples = rx_buffer[
             0::2
-        ].astype(np.float32)
+        ].astype(
+            np.float32
+        )
 
         q_samples = rx_buffer[
             1::2
-        ].astype(np.float32)
+        ].astype(
+            np.float32
+        )
 
         complex_samples = (
-            i_samples + 1j * q_samples
+            i_samples
+            + 1j * q_samples
         ) / 32768.0
 
         complex_samples = (
@@ -663,7 +829,8 @@ class RavenMainWindow(QMainWindow):
         )
 
         windowed_samples = (
-            complex_samples * window
+            complex_samples
+            * window
         )
 
         fft_result = np.fft.fftshift(
@@ -672,15 +839,33 @@ class RavenMainWindow(QMainWindow):
             )
         )
 
-        power = (
+        window_power = np.sum(
+            window ** 2
+        )
+
+        power_spectral_density = (
             np.abs(fft_result) ** 2
+        ) / (
+            self.current_sample_rate
+            * window_power
         )
 
-        spectrum_db = 10.0 * np.log10(
-            power + 1e-20
+        spectrum_db = (
+            10.0
+            * np.log10(
+                power_spectral_density
+                + 1e-20
+            )
         )
 
-        # Reduce the number of displayed FFT bins.
+        frequency_offsets = np.fft.fftshift(
+            np.fft.fftfreq(
+                received_samples,
+                d=1.0
+                / self.current_sample_rate,
+            )
+        )
+
         if len(spectrum_db) >= self.display_bins:
             start_index = (
                 len(spectrum_db)
@@ -698,25 +883,27 @@ class RavenMainWindow(QMainWindow):
                 start_index:end_index
             ]
 
-            frequency_offsets = np.fft.fftshift(
-                np.fft.fftfreq(
-                    received_samples,
-                    d=1.0 / self.current_sample_rate,
-                )
-            )
-
             display_offsets = frequency_offsets[
                 start_index:end_index
             ]
 
         else:
-            display_spectrum = spectrum_db
+            display_spectrum = np.interp(
+                np.linspace(
+                    0,
+                    len(spectrum_db) - 1,
+                    self.display_bins,
+                ),
+                np.arange(
+                    len(spectrum_db)
+                ),
+                spectrum_db,
+            )
 
-            display_offsets = np.fft.fftshift(
-                np.fft.fftfreq(
-                    received_samples,
-                    d=1.0 / self.current_sample_rate,
-                )
+            display_offsets = np.linspace(
+                frequency_offsets[0],
+                frequency_offsets[-1],
+                self.display_bins,
             )
 
         frequency_axis_mhz = (
@@ -779,6 +966,15 @@ class RavenMainWindow(QMainWindow):
                 ],
             )
 
+        else:
+            self.gpu_label.setText(
+                "GPU: unavailable"
+            )
+
+            self.temperature_label.setText(
+                "Temperature: unavailable"
+            )
+
         self.update_cpu_and_memory()
 
     def update_cpu_and_memory(self):
@@ -794,11 +990,21 @@ class RavenMainWindow(QMainWindow):
                 )
             )
 
+        else:
+            self.cpu_label.setText(
+                "CPU: unavailable"
+            )
+
         if memory_usage is not None:
             self.memory_label.setText(
                 "Memory: {:.1f} %".format(
                     memory_usage
                 )
+            )
+
+        else:
+            self.memory_label.setText(
+                "Memory: unavailable"
             )
 
     def read_cpu_usage(self):
@@ -871,7 +1077,9 @@ class RavenMainWindow(QMainWindow):
                 "r",
             ) as memory_file:
                 for line in memory_file:
-                    parts = line.split(":")
+                    parts = line.split(
+                        ":"
+                    )
 
                     if len(parts) != 2:
                         continue
@@ -884,7 +1092,9 @@ class RavenMainWindow(QMainWindow):
                         .split()[0]
                     )
 
-                    memory_values[key] = value
+                    memory_values[
+                        key
+                    ] = value
 
             total_memory = memory_values.get(
                 "MemTotal"
@@ -997,6 +1207,8 @@ class RavenMainWindow(QMainWindow):
 
 
 def main():
+    """Start the RAVEN dashboard."""
+
     app = QApplication(
         sys.argv
     )
@@ -1011,3 +1223,4 @@ if __name__ == "__main__":
     sys.exit(
         main()
     )
+
