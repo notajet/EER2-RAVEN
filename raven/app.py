@@ -1,5 +1,7 @@
 """RAVEN RF System GUI Application"""
 import sys
+import numpy as np
+from PyQt5.QtCore import QTimer
 
 from PyQt5.QtWidgets import (
     QApplication,
@@ -48,9 +50,16 @@ class MainWindow(QMainWindow):
         self.status_label = QLabel("Status: Idle")
         layout.addWidget(self.status_label)
 
+        ###============================================
         # Add the spectrum widget to the layout
         self.spectrum_widget = SpectrumWidget()
         layout.addWidget(self.spectrum_widget)  
+
+        self.spectrum_timer = QTimer()
+        self.spectrum_timer.timeout.connect(self.update_test_spectrum)
+
+        self.test_position = 0.0
+        ###============================================
 
         self.start_button.clicked.connect(self.start_scan)
 
@@ -100,13 +109,30 @@ class MainWindow(QMainWindow):
 
         self.setCentralWidget(widget)
 
+    def update_test_spectrum(self):
+        """Generate temporary spectrum data for testing the graph."""
+        # Generate a test spectrum with a moving peak
+        frequency_data = np.linspace(2350, 2450, 1000,)
+        noise = np.random.normal(-155, 3, 1000,)
+        moving_frequency = 2400 + 20 * np.sin(self.test_position)
+        signal_peak = 35 * np.exp(-0.5 * ((frequency_data - moving_frequency) / 1.5) ** 2)
+
+        power_data = noise + signal_peak
+
+        # Update the spectrum widget with the generated test data
+        self .spectrum_widget.update_spectrum(frequency_data, power_data)
+
+        self.test_position += 0.1
+
     def start_scan(self):
         """Start the scanning process and update the status label."""
         self.status_label.setText("Status: Running")
+        self.spectrum_timer.start(200)
 
     def stop_scan(self):
         """Stop the scanning process and update the status label."""
         self.status_label.setText("Status: Stopped")
+        self.spectrum_timer.stop()
 
 
 app = QApplication(sys.argv)

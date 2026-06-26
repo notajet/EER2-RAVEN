@@ -1,4 +1,4 @@
-"""Spectrum display widget for the Raven GUI."""
+"""Spectrum display widget for the Raven GUI Application."""
 
 import numpy as np
 
@@ -21,7 +21,7 @@ class SpectrumWidget(FigureCanvasQTAgg):
         self.setParent(parent) # Set the parent of the widget
         self.axis = self.figure.add_subplot(111) # Add a subplot to the figure
         self.axis.set_facecolor("#05090d") # Set the background color of the axis
-        self.axis.set_xlabel("Frequency (GHz)", color="#fff0f0") # Set the x-axis label
+        self.axis.set_xlabel("Frequency (MHz)", color="#fff0f0") # Set the x-axis label
         self.axis.set_ylabel("PSD (dBFS/Hz)", color="#fff0f0") # Set the y-axis label
         self.axis.set_title("Live RF Spectrum", color="#20b7e5") # Set the title of the plot
         self.axis.tick_params(colors="#fff0f0") # Set the color of the tick labels
@@ -34,7 +34,7 @@ class SpectrumWidget(FigureCanvasQTAgg):
         self.frequency_data = np.linspace(2350, 2450, 1000) # Initialize frequency data for the x-axis
         self.power_data = np.full(1000, -150.0) # Initialize power data for the y-axis
 
-        self.spectrum_line = self.axis.plot(
+        self.spectrum_line, = self.axis.plot(
             self.frequency_data,
             self.power_data,
             color ="#1fa8d1",
@@ -45,11 +45,10 @@ class SpectrumWidget(FigureCanvasQTAgg):
         self.figure.tight_layout() # Adjust the layout of the figure to prevent overlap
         
     def update_spectrum(self, frequency_data, power_data):
-        """Update the displayed spectru values with new frequency and power data."""
+        """Update the displayed spectrum values with new frequency and power data."""
         self.spectrum_line.set_xdata(frequency_data) # Update the data of the frequency spectrum line
         self.spectrum_line.set_ydata(power_data) # Update the data of the power spectrum line
 
         self.axis.set_xlim(frequency_data.min(), frequency_data.max()) # Update the x-axis limits based on the new frequency data
 
         self.draw_idle() # Redraw the canvas to reflect the updated data
-        # cat
