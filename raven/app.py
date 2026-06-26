@@ -21,32 +21,60 @@ from radio.receiver import AirReceiver
 class MainWindow(QMainWindow):
     """Main window for the RAVEN GUI application."""
 
-
     def __init__(self):
         """Initialize the main window of the RAVEN GUI application."""
-        super().__init__()
+        # Main vertical layout for the entire dashboard.
+        layout = QVBoxLayout()
 
-        self.setWindowTitle("RAVEN")
-        self.resize(900, 700)
-        self.setMinimumSize(200, 160)
+        # ---------------------------------------------------------
+        # Header
+        # ---------------------------------------------------------
 
-        # Main horizontal layout containing the controls and displays.
-        layout = QHBoxLayout()
+        header_label = QLabel(
+            "RAVEN — Edge-Based Cognitive RF System"
+        )
+        header_label.setObjectName("headerLabel")
 
-        # Separate vertical layouts for the left controls and centre displays.
-        control_layout = QVBoxLayout()
-        display_layout = QVBoxLayout()
+        layout.addWidget(header_label)
 
-        title = QLabel("RAVEN RF System")
-        control_layout.addWidget(title)
+        # ---------------------------------------------------------
+        # Main dashboard area
+        # ---------------------------------------------------------
 
-        control_layout.addWidget(QLabel("Centre Frequency (MHz)"))
+        dashboard_layout = QHBoxLayout()
+
+        control_panel = QFrame()
+        control_panel.setObjectName("panel")
+
+        control_layout = QVBoxLayout(control_panel)
+
+        plot_panel = QFrame()
+        plot_panel.setObjectName("panel")
+
+        plot_layout = QVBoxLayout(plot_panel)
+
+        right_panel = QWidget()
+        right_layout = QVBoxLayout(right_panel)
+
+        # ---------------------------------------------------------
+        # Left control panel
+        # ---------------------------------------------------------
+
+        control_title = QLabel("SCAN CONTROL")
+        control_title.setObjectName("panelHeading")
+        control_layout.addWidget(control_title)
+
+        control_layout.addWidget(
+            QLabel("Centre Frequency (MHz)")
+        )
 
         self.frequency_input = QLineEdit()
         self.frequency_input.setText("2400")
         control_layout.addWidget(self.frequency_input)
 
-        control_layout.addWidget(QLabel("Sample Rate (MS/s)"))
+        control_layout.addWidget(
+            QLabel("Sample Rate (MS/s)")
+        )
 
         self.sample_rate_input = QLineEdit()
         self.sample_rate_input.setText("31.25")
@@ -61,77 +89,109 @@ class MainWindow(QMainWindow):
         self.status_label = QLabel("Status: Idle")
         control_layout.addWidget(self.status_label)
 
-        # Keep controls positioned at the top of the left column.
         control_layout.addStretch()
 
-        ###============================================
-        # Add the spectrum widget to the display layout
-        self.spectrum_widget = SpectrumWidget()
-        display_layout.addWidget(self.spectrum_widget)
+        # ---------------------------------------------------------
+        # Centre spectrum and spectrogram panel
+        # ---------------------------------------------------------
 
-        # Add the spectrogram beneath the spectrum
-        # self.spectrogram_widget = SpectrogramWidget()
-        # display_layout.addWidget(self.spectrogram_widget)
+        self.spectrum_widget = SpectrumWidget()
+        plot_layout.addWidget(self.spectrum_widget)
+
+        self.spectrogram_widget = SpectrogramWidget()
+        plot_layout.addWidget(self.spectrogram_widget)
+
+        # ---------------------------------------------------------
+        # Right placeholder panels
+        # ---------------------------------------------------------
+
+        detections_panel = QFrame()
+        detections_panel.setObjectName("panel")
+
+        detections_layout = QVBoxLayout(detections_panel)
+
+        detections_title = QLabel("DETECTED SIGNALS")
+        detections_title.setObjectName("panelHeading")
+
+        detections_placeholder = QLabel(
+            "Detected signals will appear here"
+        )
+
+        detections_layout.addWidget(detections_title)
+        detections_layout.addWidget(detections_placeholder)
+        detections_layout.addStretch()
+
+        inference_panel = QFrame()
+        inference_panel.setObjectName("panel")
+
+        inference_layout = QVBoxLayout(inference_panel)
+
+        inference_title = QLabel("AI INFERENCE STATUS")
+        inference_title.setObjectName("panelHeading")
+
+        inference_placeholder = QLabel(
+            "AI inference information will appear here"
+        )
+
+        inference_layout.addWidget(inference_title)
+        inference_layout.addWidget(inference_placeholder)
+        inference_layout.addStretch()
+
+        right_layout.addWidget(detections_panel)
+        right_layout.addWidget(inference_panel)
+
+        # Add the three main columns.
+        dashboard_layout.addWidget(control_panel, 1)
+        dashboard_layout.addWidget(plot_panel, 3)
+        dashboard_layout.addWidget(right_panel, 1)
+
+        layout.addLayout(dashboard_layout)
+
+        # ---------------------------------------------------------
+        # Bottom diagnostics placeholder
+        # ---------------------------------------------------------
+
+        diagnostics_panel = QFrame()
+        diagnostics_panel.setObjectName("panel")
+
+        diagnostics_layout = QHBoxLayout(diagnostics_panel)
+
+        diagnostics_title = QLabel("DEVICE DIAGNOSTICS")
+        diagnostics_title.setObjectName("panelHeading")
+
+        diagnostics_placeholder = QLabel(
+            "CPU: --    GPU: --    Memory: --    Temperature: --"
+        )
+
+        diagnostics_layout.addWidget(diagnostics_title)
+        diagnostics_layout.addWidget(diagnostics_placeholder)
+        diagnostics_layout.addStretch()
+
+        layout.addWidget(diagnostics_panel)
+
+        # ---------------------------------------------------------
+        # Existing receiver setup
+        # ---------------------------------------------------------
 
         self.receiver = None
 
         self.spectrum_timer = QTimer()
-        self.spectrum_timer.timeout.connect(self.update_live_spectrum)
+        self.spectrum_timer.timeout.connect(
+            self.update_live_spectrum
+        )
 
         self.test_position = 0.0
-        ###============================================
 
-        self.start_button.clicked.connect(self.start_scan)
+        self.start_button.clicked.connect(
+            self.start_scan
+        )
 
-        self.stop_button.clicked.connect(self.stop_scan)
-
-        # Add the control and display columns to the main layout.
-        layout.addLayout(control_layout, 1)
-        layout.addLayout(display_layout, 3)
+        self.stop_button.clicked.connect(
+            self.stop_scan
+        )
 
         widget = QWidget()
         widget.setLayout(layout)
-
-        self.setStyleSheet(
-            """
-            QMainWindow {
-                background-color: #05090d;
-            }
-
-            QWidget {
-                background-color: #05090d;
-                color: white;
-                font-size: 14px;
-            }
-
-            QLineEdit {
-                background-color: #102431;
-                border: 1px solid #1fa8d1;
-                border-radius: 4px;
-                padding: 8px;
-                color: white;
-            }
-
-            QPushButton {
-                background-color: #0b6f91;
-                border: 1px solid #20b7e5;
-                border-radius: 4px;
-                padding: 9px;
-                color: white;
-                font-weight: bold;
-            }
-
-            QPushButton:hover {
-                background-color: #108cb5;
-            }
-
-            QLabel {
-                color: #d9edf5;
-            }
-            """
-        )
-
-        self.setCentralWidget(widget)
 
 
     def update_test_spectrum(self):
