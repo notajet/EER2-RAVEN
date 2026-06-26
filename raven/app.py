@@ -16,6 +16,7 @@ from gui.spectrum_widget import SpectrumWidget
 class MainWindow(QMainWindow):
 
     def __init__(self):
+        """Initialize the main window of the RAVEN GUI application."""
         super().__init__()
 
         self.setWindowTitle("RAVEN")
@@ -47,6 +48,7 @@ class MainWindow(QMainWindow):
         self.status_label = QLabel("Status: Idle")
         layout.addWidget(self.status_label)
 
+        # Add the spectrum widget to the layout
         self.spectrum_widget = SpectrumWidget()
         layout.addWidget(self.spectrum_widget)  
 
@@ -99,9 +101,11 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(widget)
 
     def start_scan(self):
+        """Start the scanning process and update the status label."""
         self.status_label.setText("Status: Running")
 
     def stop_scan(self):
+        """Stop the scanning process and update the status label."""
         self.status_label.setText("Status: Stopped")
 
 

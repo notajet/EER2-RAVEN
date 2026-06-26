@@ -9,6 +9,7 @@ class SpectrumWidget(FigureCanvasQTAgg):
     """A QWidget for displaying the spectrum."""
 
     def __init__(self, parent=None):
+        """Initialize the SpectrumWidget with a matplotlib figure and axis."""
         self.figure = Figure(
            figsize=(7,4),
            facecolor="#05090d",
@@ -16,6 +17,7 @@ class SpectrumWidget(FigureCanvasQTAgg):
         )
         super().__init__(self.figure) # Initialize the FigureCanvasQTAgg with the figure
 
+        # Set the features of the plot
         self.setParent(parent) # Set the parent of the widget
         self.axis = self.figure.add_subplot(111) # Add a subplot to the figure
         self.axis.set_facecolor("#05090d") # Set the background color of the axis
@@ -28,6 +30,7 @@ class SpectrumWidget(FigureCanvasQTAgg):
         for spine in self.axis.spines.values(): # Set the color of the spines (borders) of the plot
            spine.set_edgecolor("#1fa8d1")
         
+        # set the initial data for the spectrum plot
         self.frequency_data = np.linspace(2350, 2450, 1000) # Initialize frequency data for the x-axis
         self.power_data = np.full(1000, -150.0) # Initialize power data for the y-axis
 
@@ -49,3 +52,4 @@ class SpectrumWidget(FigureCanvasQTAgg):
         self.axis.set_xlim(frequency_data.min(), frequency_data.max()) # Update the x-axis limits based on the new frequency data
 
         self.draw_idle() # Redraw the canvas to reflect the updated data
+        # cat
