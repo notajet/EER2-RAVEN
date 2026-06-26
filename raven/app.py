@@ -57,6 +57,50 @@ class MainWindow(QMainWindow):
 
         self.setCentralWidget(widget)
 
+        widget = QWidget()
+        widget.setLayout(layout)
+
+        self.setStyleSheet(
+            """
+            QMainWindow {
+                background-color: #05090d;
+            }
+
+            QWidget {
+                background-color: #05090d;
+                color: white;
+                font-size: 14px;
+            }
+
+            QLineEdit {
+                background-color: #102431;
+                border: 1px solid #1fa8d1;
+                border-radius: 4px;
+                padding: 8px;
+                color: white;
+            }
+
+            QPushButton {
+                background-color: #0b6f91;
+                border: 1px solid #20b7e5;
+                border-radius: 4px;
+                padding: 9px;
+                color: white;
+                font-weight: bold;
+            }
+
+            QPushButton:hover {
+                background-color: #108cb5;
+            }
+
+            QLabel {
+                color: #d9edf5;
+            }
+            """
+        )
+
+        self.setCentralWidget(widget)
+
     def start_scan(self):
         self.status_label.setText("Status: Running")
 
