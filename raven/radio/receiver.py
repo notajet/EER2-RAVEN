@@ -3,7 +3,7 @@
 import numpy as np
 
 import SoapySDR
-from SoapySDR import SOAPY_SDR_CF32, SOAPY_SDR_RX
+from SoapySDR import SOAPY_SDR_CS16, SOAPY_SDR_RX
 
 class AirReceiver:
     """Receive I/Q samples from the AIR7201-B."""
@@ -30,7 +30,7 @@ class AirReceiver:
         # Setup the RX stream for complex float32 samples
         self.rx_stream = self.sdr.setupStream(
             SOAPY_SDR_RX, 
-            SOAPY_SDR_CF32, 
+            SOAPY_SDR_CS16, 
             [self.rx_channel],
             ) # Setup the RX stream for complex float32 samples
         self.sdr.activateStream(self.rx_stream) # Activate the RX stream
