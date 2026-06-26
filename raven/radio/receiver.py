@@ -3,7 +3,7 @@
 import numpy as np
 
 import SoapySDR
-from SoapySDR import SOAPY_SDR_CS16, SOAPY_SDR_CF32, SOAPY_SDR_RX, SOAPY_SDR_STREAM
+from SoapySDR import SOAPY_SDR_CF32, SOAPY_SDR_RX
 
 class AirReceiver:
     """Receive I/Q samples from the AIR7201-B."""
