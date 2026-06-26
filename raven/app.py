@@ -10,6 +10,7 @@ from PyQt5.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from gui.spectrum_widget import SpectrumWidget
 
 
 class MainWindow(QMainWindow):
@@ -46,16 +47,12 @@ class MainWindow(QMainWindow):
         self.status_label = QLabel("Status: Idle")
         layout.addWidget(self.status_label)
 
-        self.spectrum_label = QLabel("Spectrum display will go here")
-        layout.addWidget(self.spectrum_label)
+        self.spectrum_widget = SpectrumWidget()
+        layout.addWidget(self.spectrum_widget)  
 
         self.start_button.clicked.connect(self.start_scan)
+
         self.stop_button.clicked.connect(self.stop_scan)
-
-        widget = QWidget()
-        widget.setLayout(layout)
-
-        self.setCentralWidget(widget)
 
         widget = QWidget()
         widget.setLayout(layout)
