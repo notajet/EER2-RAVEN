@@ -12,7 +12,9 @@ from PyQt5.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
 from gui.spectrum_widget import SpectrumWidget
+from radio.receiver import AirReceiver
 
 
 class MainWindow(QMainWindow):
@@ -55,8 +57,10 @@ class MainWindow(QMainWindow):
         self.spectrum_widget = SpectrumWidget()
         layout.addWidget(self.spectrum_widget)  
 
+        self.receiver = None
+
         self.spectrum_timer = QTimer()
-        self.spectrum_timer.timeout.connect(self.update_test_spectrum)
+        self.spectrum_timer.timeout.connect(self.update_live_spectrum)
 
         self.test_position = 0.0
         ###============================================
@@ -110,7 +114,7 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(widget)
 
     def update_test_spectrum(self):
-        """Generate temporary spectrum data for testing the graph."""
+        """Generate temporary spectrum data for testing the graph. Remove later when you have have the live spectrum"""
         # Generate a test spectrum with a moving peak
         frequency_data = np.linspace(2350, 2450, 1000,)
         noise = np.random.normal(-155, 3, 1000,)
@@ -124,15 +128,54 @@ class MainWindow(QMainWindow):
 
         self.test_position += 0.1
 
+    def update_live_spectrum(self):
+        """Read and display one live PSD frame from the receiver."""
+        if self.receiver is None:
+            return
+        
+        frequency_data, power_data = self.receiver.get_spectrum()
+
+        if frequency_data is None:
+            return
+        
+        self.spectrum_widget.update_spectrum(frequency_data, power_data)
+
     def start_scan(self):
-        """Start the scanning process and update the status label."""
-        self.status_label.setText("Status: Running")
-        self.spectrum_timer.start(200)
+        """Start the scanning process and update the status label. Start the AIR7201-B receiver."""
+        # self.status_label.setText("Status: Running")
+        # self.spectrum_timer.start(200)
+        try:
+            centre_frequency = float(self.frequency_input.text()) * 1e6
+            sample_rate = float(self.sample_rate_input.text()) * 1e6
+
+        except ValueError:
+            self.status_label.setText("Status: Invalid settings")
+            return
+        
+        try:
+            self.receiver = AirReceiver(
+                centre_frequency=centre_frequency,
+                sample_rate=sample_rate,
+            )
+
+            self.receiver.start()
+            self.spectrum_timer.start(250)
+            self.status_label.setText("Status: Receiving")
+
+        except Exception as error:
+            self.status_label.setText("Status: Receiver error")
+            print("Receiver error:", error)
 
     def stop_scan(self):
-        """Stop the scanning process and update the status label."""
-        self.status_label.setText("Status: Stopped")
+        """Stop the scanning process and update the status label. Stop the AIR7201-B receiver."""
         self.spectrum_timer.stop()
+
+        if self.receiver is not None:
+            self.receiver.stop()
+            self.receiver = None
+
+        self.status_label.setText("Status: Stopped")
+        
 
 
 app = QApplication(sys.argv)
