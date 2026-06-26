@@ -34,8 +34,8 @@ class SpectrumWidget(FigureCanvasQTAgg):
         self.spectrum_line = self.axis.plot(
             self.frequency_data,
             self.power_data,
-            color="#1fa8d1"
-            linewidth=1.0,
+            color ="#1fa8d1",
+            linewidth = 1.0,
         ) # Plot the initial spectrum line
         self.axis.set_ylim(-200, -100) # Set the y-axis limits
 
