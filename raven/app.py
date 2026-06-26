@@ -160,7 +160,7 @@ class MainWindow(QMainWindow):
             )
 
             self.receiver.start()
-            self.spectrum_timer.start(250)
+            self.spectrum_timer.start(500)  # Update the spectrum every 500 ms
             self.status_label.setText("Status: Receiving")
 
         except Exception as error:

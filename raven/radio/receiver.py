@@ -19,6 +19,9 @@ class AirReceiver:
         self.sdr = None
         self.rx_stream = None
 
+        self.averaged_psd = None
+        self.averaging_factor = 0.25    
+
     def start(self):
         """Configure the receiver and open the sample stream."""
         # Set up the SoapySDR device for the AIR7201-B receiver
@@ -80,11 +83,17 @@ class AirReceiver:
         psd = (np.abs(fft_result) ** 2) / (self.sample_rate * window_power)  # Calculate the Power Spectral Density (PSD)
         psd_db = 10.0 * np.log10(psd + 1e-20)  # Convert the PSD to dB scale, adding a small value to avoid log(0)
 
+        # Smooth the spectrum using exponential averaging.
+        if self.averaged_psd is None:
+            self.averaged_psd = psd_db
+        else:
+            self.averaged_psd = (self.averaging_factor * psd_db + (1.0 - self.averaging_factor) * self.averaged_psd)
+
         frequency_offsets = np.fft.fftshift(np.fft.fftfreq(received_samples, d=1.0 / self.sample_rate))  # Calculate the frequency offsets
 
         frequency_data = (self.centre_frequency + frequency_offsets) / 1e6  # Calculate the actual frequency data based on the centre frequency
     
-        return frequency_data, psd_db  
+        return frequency_data, self.averaged_psd  
     
     def stop(self):
         """Close the active receiver stream and release resources."""
@@ -100,3 +109,4 @@ class AirReceiver:
                 pass
         self.rx_stream = None
         self.sdr = None
+        self.averaged_psd = None
