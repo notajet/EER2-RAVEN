@@ -24,7 +24,7 @@ class MainWindow(QMainWindow):
         super().__init__()
 
         self.setWindowTitle("RAVEN")
-        self.resize(500, 400)
+        self.resize(1000, 800)
 
         layout = QVBoxLayout()
 
