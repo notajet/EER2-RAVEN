@@ -5,6 +5,7 @@ from PyQt5.QtCore import QTimer
 
 from PyQt5.QtWidgets import (
     QApplication,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
     QMainWindow,
@@ -18,6 +19,8 @@ from radio.receiver import AirReceiver
 
 
 class MainWindow(QMainWindow):
+    """Main window for the RAVEN GUI application."""
+
 
     def __init__(self):
         """Initialize the main window of the RAVEN GUI application."""
@@ -27,36 +30,48 @@ class MainWindow(QMainWindow):
         self.resize(900, 700)
         self.setMinimumSize(200, 160)
 
-        layout = QVBoxLayout()
+        # Main horizontal layout containing the controls and displays.
+        layout = QHBoxLayout()
+
+        # Separate vertical layouts for the left controls and centre displays.
+        control_layout = QVBoxLayout()
+        display_layout = QVBoxLayout()
 
         title = QLabel("RAVEN RF System")
-        layout.addWidget(title)
+        control_layout.addWidget(title)
 
-        layout.addWidget(QLabel("Centre Frequency (MHz)"))
+        control_layout.addWidget(QLabel("Centre Frequency (MHz)"))
 
         self.frequency_input = QLineEdit()
         self.frequency_input.setText("2400")
-        layout.addWidget(self.frequency_input)
+        control_layout.addWidget(self.frequency_input)
 
-        layout.addWidget(QLabel("Sample Rate (MS/s)"))
+        control_layout.addWidget(QLabel("Sample Rate (MS/s)"))
 
         self.sample_rate_input = QLineEdit()
         self.sample_rate_input.setText("31.25")
-        layout.addWidget(self.sample_rate_input)
+        control_layout.addWidget(self.sample_rate_input)
 
         self.start_button = QPushButton("Start")
         self.stop_button = QPushButton("Stop")
 
-        layout.addWidget(self.start_button)
-        layout.addWidget(self.stop_button)
+        control_layout.addWidget(self.start_button)
+        control_layout.addWidget(self.stop_button)
 
         self.status_label = QLabel("Status: Idle")
-        layout.addWidget(self.status_label)
+        control_layout.addWidget(self.status_label)
+
+        # Keep controls positioned at the top of the left column.
+        control_layout.addStretch()
 
         ###============================================
-        # Add the spectrum widget to the layout
+        # Add the spectrum widget to the display layout
         self.spectrum_widget = SpectrumWidget()
-        layout.addWidget(self.spectrum_widget)  
+        display_layout.addWidget(self.spectrum_widget)
+
+        # Add the spectrogram beneath the spectrum
+        # self.spectrogram_widget = SpectrogramWidget()
+        # display_layout.addWidget(self.spectrogram_widget)
 
         self.receiver = None
 
@@ -69,6 +84,10 @@ class MainWindow(QMainWindow):
         self.start_button.clicked.connect(self.start_scan)
 
         self.stop_button.clicked.connect(self.stop_scan)
+
+        # Add the control and display columns to the main layout.
+        layout.addLayout(control_layout, 1)
+        layout.addLayout(display_layout, 3)
 
         widget = QWidget()
         widget.setLayout(layout)
@@ -113,6 +132,7 @@ class MainWindow(QMainWindow):
         )
 
         self.setCentralWidget(widget)
+
 
     def update_test_spectrum(self):
         """Generate temporary spectrum data for testing the graph. Remove later when you have have the live spectrum"""
