@@ -24,7 +24,8 @@ class MainWindow(QMainWindow):
         super().__init__()
 
         self.setWindowTitle("RAVEN")
-        self.resize(1000, 800)
+        self.resize(900, 700)
+        self.setMinimumSize(200, 160)
 
         layout = QVBoxLayout()
 
@@ -135,7 +136,7 @@ class MainWindow(QMainWindow):
         
         frequency_data, power_data = self.receiver.get_spectrum()
 
-        if frequency_data is None:
+        if frequency_data is None or power_data is None:
             return
         
         self.spectrum_widget.update_spectrum(frequency_data, power_data)

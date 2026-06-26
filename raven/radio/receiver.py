@@ -57,7 +57,7 @@ class AirReceiver:
 
         # A negative value will indicate a temporary stream error or timeout.
         if received_samples <= 0:
-            raise RuntimeError(f"Stream error or timeout: {received_samples}")
+            print("Temporary stream timeout:",received_samples,)
             return None, None
         
         rx_buffer = rx_buffer[:2 * received_samples]  # Trim the buffer to the actual number of received samples
