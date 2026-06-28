@@ -116,7 +116,7 @@ class MainWindow(QMainWindow):
             """
         )
 
-        self.setCentralWidget(widget)
+        self.setCentralWidget(widget)     
 
 
     def update_test_spectrum(self):
@@ -133,6 +133,18 @@ class MainWindow(QMainWindow):
         self .spectrum_widget.update_spectrum(frequency_data, power_data)
 
         self.test_position += 0.1
+
+        # Get the model input from the spectrum widget and print its shape and range
+        model_input = self.spectrogram_widget.get_model_input()
+
+        if model_input is not None:
+            print(
+                "AI input shape:",
+                model_input.shape,
+                "Range:",
+                model_input.min(),
+                model_input.max(),
+            )
 
 
     def update_live_spectrum(self):

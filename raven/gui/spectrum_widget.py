@@ -52,3 +52,51 @@ class SpectrumWidget(FigureCanvasQTAgg):
         self.axis.set_xlim(frequency_data.min(), frequency_data.max()) # Update the x-axis limits based on the new frequency data
 
         self.draw_idle() # Redraw the canvas to reflect the updated data
+
+    def get_model_input(self):
+        """Return the current spectrogram as a normalised AI input array."""
+
+        if self.history is None:
+            return None
+
+        spectrogram = self.history.copy()
+
+        minimum_power = np.percentile(
+            spectrogram,
+            5,
+        )
+
+        maximum_power = np.percentile(
+            spectrogram,
+            99,
+        )
+
+        if maximum_power <= minimum_power:
+            return None
+
+        spectrogram = np.clip(
+            spectrogram,
+            minimum_power,
+            maximum_power,
+        )
+
+        spectrogram = (
+            spectrogram - minimum_power
+        ) / (
+            maximum_power - minimum_power
+        )
+
+        # Add channel and batch dimensions:
+        # (frequency/time image) -> (1, 1, height, width)
+        spectrogram = spectrogram.astype(
+            np.float32
+        )
+
+        spectrogram = spectrogram[
+            np.newaxis,
+            np.newaxis,
+            :,
+            :,
+        ]
+
+        return spectrogram
