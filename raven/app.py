@@ -148,7 +148,7 @@ class MainWindow(QMainWindow):
         self.spectrum_widget.update_spectrum(frequency_data, power_data)
 
         # Get the model input from the spectrum widget and print its shape and range
-        model_input = self.spectrum_widget.get_model_input()
+        model_input = self.spectrum_widget.get_model_input(power_data)
 
         if model_input is not None:
             print(
