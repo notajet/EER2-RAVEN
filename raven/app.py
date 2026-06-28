@@ -19,6 +19,7 @@ from PyQt5.QtWidgets import (
 from gui.spectrum_widget import SpectrumWidget
 from radio.receiver import AirReceiver
 from inference.spectrogram_buffer import SpectrogramBuffer
+from gui.spectrogram_widget import SpectrogramWidget
 
 
 class MainWindow(QMainWindow):
@@ -62,6 +63,9 @@ class MainWindow(QMainWindow):
         # Add the spectrum widget to the layout
         self.spectrum_widget = SpectrumWidget()
         layout.addWidget(self.spectrum_widget)  
+
+        self.spectrogram_widget = SpectrogramWidget()
+        layout.addWidget(self.spectrogram_widget)
 
         self.receiver = None
 
@@ -152,6 +156,8 @@ class MainWindow(QMainWindow):
             return
         
         self.spectrum_widget.update_spectrum(frequency_data, power_data)
+
+        self.spectrogram_widget.update_spectrogram(frequency_data, power_data)
 
         self.spectrogram_buffer.create_frame(
             power_data
