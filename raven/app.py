@@ -165,14 +165,14 @@ class MainWindow(QMainWindow):
 
         model_input = self.spectrogram_buffer.get_model_input()
 
-        if model_input is not None:
-            print(
-                "AI spectrogram shape:",
-                model_input.shape,
-                "Range:",
-                model_input.min(),
-                model_input.max(),
-            )
+        # if model_input is not None:
+        #     print(
+        #         "AI spectrogram shape:",
+        #         model_input.shape,
+        #         "Range:",
+        #         model_input.min(),
+        #         model_input.max(),
+        #     )
 
 
     def start_scan(self):
