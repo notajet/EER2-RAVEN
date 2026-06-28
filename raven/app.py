@@ -134,18 +134,6 @@ class MainWindow(QMainWindow):
 
         self.test_position += 0.1
 
-        # Get the model input from the spectrum widget and print its shape and range
-        model_input = self.spectrogram_widget.get_model_input()
-
-        if model_input is not None:
-            print(
-                "AI input shape:",
-                model_input.shape,
-                "Range:",
-                model_input.min(),
-                model_input.max(),
-            )
-
 
     def update_live_spectrum(self):
         """Read and display one live PSD frame from the receiver."""
@@ -158,6 +146,18 @@ class MainWindow(QMainWindow):
             return
         
         self.spectrum_widget.update_spectrum(frequency_data, power_data)
+
+        # Get the model input from the spectrum widget and print its shape and range
+        model_input = self.spectrogram_widget.get_model_input()
+
+        if model_input is not None:
+            print(
+                "AI input shape:",
+                model_input.shape,
+                "Range:",
+                model_input.min(),
+                model_input.max(),
+            )
 
 
     def start_scan(self):

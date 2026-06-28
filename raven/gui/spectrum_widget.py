@@ -53,50 +53,28 @@ class SpectrumWidget(FigureCanvasQTAgg):
 
         self.draw_idle() # Redraw the canvas to reflect the updated data
 
-    def get_model_input(self):
-        """Return the current spectrogram as a normalised AI input array."""
+    def get_model_input(self, power_data):
+        """Return one normalised spectrum frame for AI testing."""
 
-        if self.history is None:
-            return None
-
-        spectrogram = self.history.copy()
-
-        minimum_power = np.percentile(
-            spectrogram,
-            5,
-        )
-
-        maximum_power = np.percentile(
-            spectrogram,
-            99,
-        )
+        minimum_power = np.percentile(power_data, 5)
+        maximum_power = np.percentile(power_data, 99)
 
         if maximum_power <= minimum_power:
             return None
 
-        spectrogram = np.clip(
-            spectrogram,
+        normalised_data = np.clip(
+            power_data,
             minimum_power,
             maximum_power,
         )
 
-        spectrogram = (
-            spectrogram - minimum_power
+        normalised_data = (
+            normalised_data - minimum_power
         ) / (
             maximum_power - minimum_power
         )
 
-        # Add channel and batch dimensions:
-        # (frequency/time image) -> (1, 1, height, width)
-        spectrogram = spectrogram.astype(
-            np.float32
-        )
+        normalised_data = normalised_data.astype(np.float32)
 
-        spectrogram = spectrogram[
-            np.newaxis,
-            np.newaxis,
-            :,
-            :,
-        ]
-
-        return spectrogram
+        # Shape: batch, channel, spectrum width
+        return normalised_data[np.newaxis, np.newaxis, :]
