@@ -153,7 +153,7 @@ class MainWindow(QMainWindow):
         
         self.spectrum_widget.update_spectrum(frequency_data, power_data)
 
-        self.spectrogram_buffer.add_frame(
+        self.spectrogram_buffer.create_frame(
             power_data
         )
 
