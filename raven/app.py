@@ -18,6 +18,7 @@ from PyQt5.QtWidgets import (
 
 from gui.spectrum_widget import SpectrumWidget
 from radio.receiver import AirReceiver
+from inference.spectrogram_buffer import SpectrogramBuffer
 
 
 class MainWindow(QMainWindow):
@@ -63,6 +64,11 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.spectrum_widget)  
 
         self.receiver = None
+
+        self.spectrogram_buffer = SpectrogramBuffer(
+            history_size=128,
+            frequency_bins=128,
+        )
 
         self.spectrum_timer = QTimer()
         self.spectrum_timer.timeout.connect(self.update_live_spectrum)
@@ -147,12 +153,15 @@ class MainWindow(QMainWindow):
         
         self.spectrum_widget.update_spectrum(frequency_data, power_data)
 
-        # Get the model input from the spectrum widget and print its shape and range
-        model_input = self.spectrum_widget.get_model_input(power_data)
+        self.spectrogram_buffer.add_frame(
+            power_data
+        )
+
+        model_input = self.spectrogram_buffer.get_model_input()
 
         if model_input is not None:
             print(
-                "AI input shape:",
+                "AI spectrogram shape:",
                 model_input.shape,
                 "Range:",
                 model_input.min(),
