@@ -41,13 +41,13 @@ class MainWindow(QMainWindow):
         layout.addWidget(QLabel("Centre Frequency (MHz)"))
 
         self.frequency_input = QLineEdit()
-        self.frequency_input.setText("2400")
+        self.frequency_input.setText("2442")
         layout.addWidget(self.frequency_input)
 
         layout.addWidget(QLabel("Sample Rate (MS/s)"))
 
         self.sample_rate_input = QLineEdit()
-        self.sample_rate_input.setText("31.25")
+        self.sample_rate_input.setText("100")
         layout.addWidget(self.sample_rate_input)
 
         self.start_button = QPushButton("Start")
@@ -83,6 +83,9 @@ class MainWindow(QMainWindow):
         self.start_button.clicked.connect(self.start_scan)
 
         self.stop_button.clicked.connect(self.stop_scan)
+
+        self.frequency_input.returnPressed.connect(self.apply_settings)
+        self.sample_rate_input.returnPressed.connect(self.apply_settings)
 
         widget = QWidget()
         widget.setLayout(layout)
@@ -211,6 +214,29 @@ class MainWindow(QMainWindow):
             self.receiver = None
 
         self.status_label.setText("Status: Stopped")
+
+
+    def apply_settings(self):
+        """Apply updated frequency and sample-rate settings."""
+        try:
+            centre_frequency = float(self.frequency_input.text()) * 1e6
+            sample_rate = float(self.sample_rate_input.text()) * 1e6
+
+        except ValueError:
+            self.status_label.setText("Status: Invalid settings")
+            return
+
+        if sample_rate > 100e6:
+            self.status_label.setText("Status: Maximum sample rate is 100 MS/s")
+            return
+
+        was_running = self.receiver is not None
+
+        if was_running:
+            self.stop_scan()
+            self.start_scan()
+        else:
+            self.status_label.setText("Status: Settings updated")
         
 
 
