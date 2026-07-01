@@ -19,88 +19,6 @@ sys.path.insert(0, str(PROJECT_ROOT / "raven"))
 from radio.receiver import AirReceiver
 
 
-def find_signal_regions(
-    frequency_data,
-    power_data,
-    threshold_db=8.0,
-    minimum_bandwidth_mhz=0.5,
-):
-    """Find continuous frequency regions above the estimated noise floor."""
-
-    noise_floor = float(np.median(power_data))
-    detection_threshold = noise_floor + threshold_db
-
-    occupied = power_data > detection_threshold
-
-    # Ignore the centre FFT bins because the AIR-T commonly has
-    # a narrow DC / local-oscillator artefact at the centre frequency.
-    centre_bin = len(occupied) // 2
-    occupied[max(0, centre_bin - 2):centre_bin + 3] = False
-
-    regions = []
-    region_start = None
-
-    for index, is_occupied in enumerate(occupied):
-        if is_occupied and region_start is None:
-            region_start = index
-
-        elif not is_occupied and region_start is not None:
-            region_end = index - 1
-
-            start_frequency = float(frequency_data[region_start])
-            stop_frequency = float(frequency_data[region_end])
-            bandwidth = stop_frequency - start_frequency
-
-            if bandwidth >= minimum_bandwidth_mhz:
-                region_power = power_data[region_start:region_end + 1]
-
-                regions.append(
-                    {
-                        "start_bin": region_start,
-                        "stop_bin": region_end,
-                        "start_frequency_mhz": start_frequency,
-                        "stop_frequency_mhz": stop_frequency,
-                        "centre_frequency_mhz": (
-                            start_frequency + stop_frequency
-                        ) / 2.0,
-                        "bandwidth_mhz": bandwidth,
-                        "peak_power": float(np.max(region_power)),
-                        "noise_floor": noise_floor,
-                        "threshold": detection_threshold,
-                    }
-                )
-
-            region_start = None
-
-    if region_start is not None:
-        region_end = len(occupied) - 1
-
-        start_frequency = float(frequency_data[region_start])
-        stop_frequency = float(frequency_data[region_end])
-        bandwidth = stop_frequency - start_frequency
-
-        if bandwidth >= minimum_bandwidth_mhz:
-            region_power = power_data[region_start:region_end + 1]
-
-            regions.append(
-                {
-                    "start_bin": region_start,
-                    "stop_bin": region_end,
-                    "start_frequency_mhz": start_frequency,
-                    "stop_frequency_mhz": stop_frequency,
-                    "centre_frequency_mhz": (
-                        start_frequency + stop_frequency
-                    ) / 2.0,
-                    "bandwidth_mhz": bandwidth,
-                    "peak_power": float(np.max(region_power)),
-                    "noise_floor": noise_floor,
-                    "threshold": detection_threshold,
-                }
-            )
-
-    return regions
-
-
 def normalise_image(image):
     """Normalise a spectrogram for saving as an image."""
 
@@ -128,29 +46,13 @@ def normalise_image(image):
 def save_sample(
     spectrogram,
     frequency_data,
-    region,
     label,
     output_directory,
     sample_number,
     receiver_frequency_mhz,
     sample_rate_msps,
 ):
-    """Save one spectrogram crop and its metadata."""
-
-    start_bin = region["start_bin"]
-    stop_bin = region["stop_bin"]
-
-    region_width = stop_bin - start_bin + 1
-    padding = max(3, int(region_width * 0.15))
-
-    crop_start = max(0, start_bin - padding)
-    crop_stop = min(
-        spectrogram.shape[1],
-        stop_bin + padding + 1,
-    )
-
-    spectrogram_crop = spectrogram[:, crop_start:crop_stop]
-    crop_frequencies = frequency_data[crop_start:crop_stop]
+    """Save one complete spectrogram and its metadata."""
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     sample_name = f"{label}_{sample_number:04d}_{timestamp}"
@@ -169,10 +71,10 @@ def save_sample(
 
     np.save(
         array_path,
-        spectrogram_crop.astype(np.float32),
+        spectrogram.astype(np.float32),
     )
 
-    image = normalise_image(spectrogram_crop)
+    image = normalise_image(spectrogram)
 
     plt.imsave(
         str(image_path),
@@ -186,24 +88,9 @@ def save_sample(
         "capture_time": datetime.now().isoformat(),
         "receiver_centre_frequency_mhz": receiver_frequency_mhz,
         "receiver_sample_rate_msps": sample_rate_msps,
-        "detected_start_frequency_mhz": region[
-            "start_frequency_mhz"
-        ],
-        "detected_stop_frequency_mhz": region[
-            "stop_frequency_mhz"
-        ],
-        "detected_centre_frequency_mhz": region[
-            "centre_frequency_mhz"
-        ],
-        "detected_bandwidth_mhz": region[
-            "bandwidth_mhz"
-        ],
-        "peak_power_dbfs_hz": region["peak_power"],
-        "estimated_noise_floor_dbfs_hz": region["noise_floor"],
-        "detection_threshold_dbfs_hz": region["threshold"],
-        "crop_start_frequency_mhz": float(crop_frequencies[0]),
-        "crop_stop_frequency_mhz": float(crop_frequencies[-1]),
-        "spectrogram_shape": list(spectrogram_crop.shape),
+        "start_frequency_mhz": float(frequency_data[0]),
+        "stop_frequency_mhz": float(frequency_data[-1]),
+        "spectrogram_shape": list(spectrogram.shape),
         "image_file": str(image_path),
         "array_file": str(array_path),
     }
@@ -231,7 +118,7 @@ def parse_arguments():
     parser.add_argument(
         "--label",
         required=True,
-        help="Class label, for example wifi, bluetooth or unknown.",
+        help="Capture label, for example wifi, bluetooth or unknown.",
     )
 
     parser.add_argument(
@@ -252,7 +139,7 @@ def parse_arguments():
         "--count",
         type=int,
         default=20,
-        help="Number of samples to save.",
+        help="Number of spectrograms to save.",
     )
 
     parser.add_argument(
@@ -260,20 +147,6 @@ def parse_arguments():
         type=int,
         default=64,
         help="Number of PSD frames in each spectrogram.",
-    )
-
-    parser.add_argument(
-        "--threshold",
-        type=float,
-        default=8.0,
-        help="Detection threshold above the noise floor in dB.",
-    )
-
-    parser.add_argument(
-        "--minimum-bandwidth",
-        type=float,
-        default=0.5,
-        help="Minimum detected signal bandwidth in MHz.",
     )
 
     parser.add_argument(
@@ -294,7 +167,7 @@ def parse_arguments():
 
 
 def main():
-    """Collect labelled samples from the AIR7201-B."""
+    """Collect labelled spectrograms from the AIR7201-B."""
 
     arguments = parse_arguments()
 
@@ -357,23 +230,6 @@ def main():
                 )
                 continue
 
-            regions = find_signal_regions(
-                frequency_data=frequency_data,
-                power_data=power_data,
-                threshold_db=arguments.threshold,
-                minimum_bandwidth_mhz=(
-                    arguments.minimum_bandwidth
-                ),
-            )
-
-            if not regions:
-                print(
-                    "\rWaiting for a detectable signal...",
-                    end="",
-                    flush=True,
-                )
-                continue
-
             current_time = time.time()
 
             if (
@@ -381,14 +237,6 @@ def main():
                 < arguments.cooldown
             ):
                 continue
-
-            # Use the widest detected region.
-            region = max(
-                regions,
-                key=lambda detected_region: (
-                    detected_region["bandwidth_mhz"]
-                ),
-            )
 
             spectrogram = np.asarray(
                 spectrogram_history,
@@ -398,7 +246,6 @@ def main():
             image_path, array_path, metadata_path = save_sample(
                 spectrogram=spectrogram,
                 frequency_data=frequency_data,
-                region=region,
                 label=arguments.label,
                 output_directory=arguments.output,
                 sample_number=saved_samples,
@@ -415,16 +262,13 @@ def main():
                 f"{arguments.count}"
             )
             print(
-                "  Centre:",
-                f"{region['centre_frequency_mhz']:.3f} MHz",
+                "  Frequency range:",
+                f"{frequency_data[0]:.3f} to "
+                f"{frequency_data[-1]:.3f} MHz",
             )
             print(
-                "  Bandwidth:",
-                f"{region['bandwidth_mhz']:.3f} MHz",
-            )
-            print(
-                "  Peak:",
-                f"{region['peak_power']:.2f} dBFS/Hz",
+                "  Spectrogram shape:",
+                spectrogram.shape,
             )
             print("  Image:", image_path)
             print("  Array:", array_path)
@@ -441,7 +285,7 @@ def main():
     print()
     print(
         f"Finished. Saved {saved_samples} "
-        f"sample(s) for class '{arguments.label}'."
+        f"spectrogram(s) for label '{arguments.label}'."
     )
 
 
