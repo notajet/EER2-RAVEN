@@ -47,7 +47,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(QLabel("Sample Rate (MS/s)"))
 
         self.sample_rate_input = QLineEdit()
-        self.sample_rate_input.setText("100")
+        self.sample_rate_input.setText("31.25")
         layout.addWidget(self.sample_rate_input)
 
         self.start_button = QPushButton("Start")
