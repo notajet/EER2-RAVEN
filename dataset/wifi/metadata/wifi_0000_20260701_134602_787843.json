@@ -1,14 +1,14 @@
 {
     "label": "wifi",
-    "capture_time": "2026-07-01T13:40:37.301635",
+    "capture_time": "2026-07-01T13:46:02.903315",
     "receiver_centre_frequency_mhz": 2437.0,
     "receiver_sample_rate_msps": 31.25,
     "start_frequency_mhz": 2421.375,
     "stop_frequency_mhz": 2452.623046875,
     "spectrogram_shape": [
-        64,
+        128,
         512
     ],
-    "image_file": "dataset/wifi/images/wifi_0002_20260701_134037_262800.png",
-    "array_file": "dataset/wifi/arrays/wifi_0002_20260701_134037_262800.npy"
+    "image_file": "dataset/wifi/images/wifi_0000_20260701_134602_787843.png",
+    "array_file": "dataset/wifi/arrays/wifi_0000_20260701_134602_787843.npy"
 }
