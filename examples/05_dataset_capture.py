@@ -11,7 +11,12 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-from raven.radio.receiver import AirReceiver
+
+# Allow example scripts to import modules from the raven folder.
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT / "raven"))
+
+from radio.receiver import AirReceiver
 
 
 def find_signal_regions(
