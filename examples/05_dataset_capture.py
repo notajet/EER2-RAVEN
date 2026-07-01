@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import sys
 import time
 from collections import deque
 from datetime import datetime
@@ -10,7 +11,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-from radio.receiver import AirReceiver
+from raven.radio.receiver import AirReceiver
 
 
 def find_signal_regions(
