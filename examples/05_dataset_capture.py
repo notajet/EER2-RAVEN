@@ -43,6 +43,34 @@ def normalise_image(image):
     )
 
 
+def resize_frequency_bins(spectrogram, target_bins=512):
+    """Reduce the number of frequency bins by averaging groups."""
+
+    spectrogram = np.asarray(
+        spectrogram,
+        dtype=np.float32,
+    )
+
+    rows, original_bins = spectrogram.shape
+
+    if original_bins <= target_bins:
+        return spectrogram
+
+    usable_bins = (
+        original_bins // target_bins
+    ) * target_bins
+
+    spectrogram = spectrogram[:, :usable_bins]
+
+    spectrogram = spectrogram.reshape(
+        rows,
+        target_bins,
+        usable_bins // target_bins,
+    ).mean(axis=2)
+
+    return spectrogram
+
+
 def save_sample(
     spectrogram,
     frequency_data,
@@ -150,6 +178,13 @@ def parse_arguments():
     )
 
     parser.add_argument(
+        "--frequency-bins",
+        type=int,
+        default=512,
+        help="Number of frequency bins in each saved spectrogram.",
+    )
+
+    parser.add_argument(
         "--cooldown",
         type=float,
         default=1.0,
@@ -192,6 +227,8 @@ def main():
     print("Centre frequency:", arguments.frequency, "MHz")
     print("Sample rate:", arguments.sample_rate, "MS/s")
     print("Target samples:", arguments.count)
+    print("History frames:", arguments.history)
+    print("Saved frequency bins:", arguments.frequency_bins)
     print("Output directory:", arguments.output)
     print()
     print("Press Ctrl+C to stop early.")
@@ -241,6 +278,11 @@ def main():
             spectrogram = np.asarray(
                 spectrogram_history,
                 dtype=np.float32,
+            )
+
+            spectrogram = resize_frequency_bins(
+                spectrogram,
+                target_bins=arguments.frequency_bins,
             )
 
             image_path, array_path, metadata_path = save_sample(
