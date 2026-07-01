@@ -175,7 +175,7 @@ def save_sample(
     image = normalise_image(spectrogram_crop)
 
     plt.imsave(
-        image_path,
+        str(image_path),
         image,
         cmap="inferno",
         origin="lower",
