@@ -331,7 +331,7 @@ class MainWindow(QMainWindow):
             )
 
             self.receiver.start()
-            self.spectrum_timer.start(500)  # Update the spectrum every 500 ms
+            self.spectrum_timer.start(100)  # Update the spectrum every 500 ms
 
             # Run AI inference every three seconds
             self.inference_timer.start()
