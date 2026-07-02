@@ -3,7 +3,7 @@
 import os
 import tempfile
 
-from PIL import Image
+# from PIL import Image
 from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
 
@@ -90,6 +90,7 @@ class RoboflowWorker(QObject):
         temporary_path = None
 
         try:
+            from PIL import Image
             self.create_client()
 
             image_array = request["image"]
