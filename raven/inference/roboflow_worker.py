@@ -1,8 +1,10 @@
 """Background Roboflow inference worker for the RAVEN GUI."""
 
+import base64
 import os
 import tempfile
 
+import requests
 # from PIL import Image
 from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
@@ -24,13 +26,13 @@ class RoboflowWorker(QObject):
         """Initialize the Roboflow inference worker."""
         super().__init__()
 
-        self.client = None
+        self.api_key = None
         self.busy = False
 
 
     def create_client(self):
-        """Create the Roboflow client when it is first needed."""
-        if self.client is not None:
+        """Load the Roboflow API key when it is first needed."""
+        if self.api_key is not None:
             return
 
         api_key = os.environ.get("ROBOFLOW_API_KEY")
@@ -40,13 +42,7 @@ class RoboflowWorker(QObject):
                 "ROBOFLOW_API_KEY is not set."
             )
 
-        # Import here so starting the GUI is not delayed by the SDK
-        from inference_sdk import InferenceHTTPClient
-
-        self.client = InferenceHTTPClient(
-            api_url="https://serverless.roboflow.com",
-            api_key=api_key,
-        )
+        self.api_key = api_key
 
 
     @staticmethod
@@ -91,6 +87,7 @@ class RoboflowWorker(QObject):
 
         try:
             from PIL import Image
+
             self.create_client()
 
             image_array = request["image"]
@@ -107,14 +104,48 @@ class RoboflowWorker(QObject):
                 temporary_path
             )
 
-            result = self.client.run_workflow(
-                workspace_name=self.WORKSPACE_NAME,
-                workflow_id=self.WORKFLOW_ID,
-                images={
-                    "image": temporary_path,
-                },
-                use_cache=False,
+            with open(
+                temporary_path,
+                "rb",
+            ) as image_file:
+                encoded_image = base64.b64encode(
+                    image_file.read()
+                ).decode("utf-8")
+
+            workflow_url = (
+                "https://serverless.roboflow.com/"
+                "{}/workflows/{}"
+            ).format(
+                self.WORKSPACE_NAME,
+                self.WORKFLOW_ID,
             )
+
+            workflow_request = {
+                "api_key": self.api_key,
+                "inputs": {
+                    "image": {
+                        "type": "base64",
+                        "value": encoded_image,
+                    }
+                },
+                "use_cache": False,
+            }
+
+            http_response = requests.post(
+                workflow_url,
+                json=workflow_request,
+                timeout=60,
+            )
+
+            if not http_response.ok:
+                raise RuntimeError(
+                    "Roboflow returned HTTP {}: {}".format(
+                        http_response.status_code,
+                        http_response.text,
+                    )
+                )
+
+            result = http_response.json()
 
             predictions = self.find_predictions(
                 result
