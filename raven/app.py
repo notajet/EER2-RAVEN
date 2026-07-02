@@ -1,13 +1,16 @@
-"""RAVEN RF System GUI Application"""
+"""RAVEN RF System GUI Application."""
+
 import sys
+
 import numpy as np
-from PyQt5.QtCore import QTimer
+from PyQt5.QtCore import (
+    QThread,
+    QTimer,
+    pyqtSignal,
+)
 
 from PyQt5.QtWidgets import (
     QApplication,
-    QFrame,
-    QGridLayout,
-    QHBoxLayout,
     QLabel,
     QLineEdit,
     QMainWindow,
@@ -17,16 +20,19 @@ from PyQt5.QtWidgets import (
 )
 
 from gui.spectrum_widget import SpectrumWidget
-from radio.receiver import AirReceiver
-from inference.spectrogram_buffer import SpectrogramBuffer
 from gui.spectrogram_widget import SpectrogramWidget
+from inference.roboflow_worker import RoboflowWorker
+from inference.spectrogram_buffer import SpectrogramBuffer
+from radio.receiver import AirReceiver
 
 
 class MainWindow(QMainWindow):
     """Main window for the RAVEN GUI application."""
 
+    request_inference = pyqtSignal(object)
+
     def __init__(self):
-        """Initialize the main window of the RAVEN GUI application."""
+        """Initialize the main window."""
         super().__init__()
 
         self.setWindowTitle("RAVEN")
@@ -38,13 +44,17 @@ class MainWindow(QMainWindow):
         title = QLabel("RAVEN RF System")
         layout.addWidget(title)
 
-        layout.addWidget(QLabel("Centre Frequency (MHz)"))
+        layout.addWidget(
+            QLabel("Centre Frequency (MHz)")
+        )
 
         self.frequency_input = QLineEdit()
         self.frequency_input.setText("2442")
         layout.addWidget(self.frequency_input)
 
-        layout.addWidget(QLabel("Sample Rate (MS/s)"))
+        layout.addWidget(
+            QLabel("Sample Rate (MS/s)")
+        )
 
         self.sample_rate_input = QLineEdit()
         self.sample_rate_input.setText("31.25")
@@ -56,36 +66,85 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.start_button)
         layout.addWidget(self.stop_button)
 
-        self.status_label = QLabel("Status: Idle")
+        self.status_label = QLabel(
+            "Status: Idle"
+        )
+
         layout.addWidget(self.status_label)
 
-        ###============================================
-        # Add the spectrum widget to the layout
         self.spectrum_widget = SpectrumWidget()
-        layout.addWidget(self.spectrum_widget)  
+        layout.addWidget(self.spectrum_widget)
 
         self.spectrogram_widget = SpectrogramWidget()
         layout.addWidget(self.spectrogram_widget)
 
         self.receiver = None
+        self.inference_busy = False
+        self.latest_model_image = None
+        self.latest_frequency_range = None
 
         self.spectrogram_buffer = SpectrogramBuffer(
-            history_size=128,
-            frequency_bins=128,
+            history_size=256,
+            frequency_bins=512,
         )
 
-        self.spectrum_timer = QTimer()
-        self.spectrum_timer.timeout.connect(self.update_live_spectrum)
+        self.spectrum_timer = QTimer(self)
+        self.spectrum_timer.timeout.connect(
+            self.update_live_spectrum
+        )
+
+        self.inference_timer = QTimer(self)
+        self.inference_timer.setInterval(3000)
+        self.inference_timer.timeout.connect(
+            self.request_model_inference
+        )
+
+        self.inference_thread = QThread(self)
+        self.inference_worker = RoboflowWorker()
+
+        self.inference_worker.moveToThread(
+            self.inference_thread
+        )
+
+        self.request_inference.connect(
+            self.inference_worker.run_inference
+        )
+
+        self.inference_worker.detections_ready.connect(
+            self.handle_detections
+        )
+
+        self.inference_worker.inference_started.connect(
+            self.handle_inference_started
+        )
+
+        self.inference_worker.inference_finished.connect(
+            self.handle_inference_finished
+        )
+
+        self.inference_worker.inference_error.connect(
+            self.handle_inference_error
+        )
+
+        self.inference_thread.start()
 
         self.test_position = 0.0
-        ###============================================
 
-        self.start_button.clicked.connect(self.start_scan)
+        self.start_button.clicked.connect(
+            self.start_scan
+        )
 
-        self.stop_button.clicked.connect(self.stop_scan)
+        self.stop_button.clicked.connect(
+            self.stop_scan
+        )
 
-        self.frequency_input.returnPressed.connect(self.apply_settings)
-        self.sample_rate_input.returnPressed.connect(self.apply_settings)
+        self.frequency_input.returnPressed.connect(
+            self.apply_settings
+        )
+
+        self.sample_rate_input.returnPressed.connect(
+            self.apply_settings
+        )
 
         widget = QWidget()
         widget.setLayout(layout)
@@ -129,67 +188,193 @@ class MainWindow(QMainWindow):
             """
         )
 
-        self.setCentralWidget(widget)     
-
+        self.setCentralWidget(widget)
 
     def update_test_spectrum(self):
-        """Generate temporary spectrum data for testing the graph. Remove later when you have have the live spectrum"""
-        # Generate a test spectrum with a moving peak
-        frequency_data = np.linspace(2350, 2450, 1000,)
-        noise = np.random.normal(-155, 3, 1000,)
-        moving_frequency = 2400 + 20 * np.sin(self.test_position)
-        signal_peak = 35 * np.exp(-0.5 * ((frequency_data - moving_frequency) / 1.5) ** 2)
+        """Generate temporary spectrum data for testing."""
+        frequency_data = np.linspace(
+            2350,
+            2450,
+            1000,
+        )
+
+        noise = np.random.normal(
+            -155,
+            3,
+            1000,
+        )
+
+        moving_frequency = (
+            2400
+            + 20 * np.sin(self.test_position)
+        )
+
+        signal_peak = 35 * np.exp(
+            -0.5
+            * (
+                (
+                    frequency_data
+                    - moving_frequency
+                )
+                / 1.5
+            ) ** 2
+        )
 
         power_data = noise + signal_peak
 
-        # Update the spectrum widget with the generated test data
-        self .spectrum_widget.update_spectrum(frequency_data, power_data)
+        self.spectrum_widget.update_spectrum(
+            frequency_data,
+            power_data,
+        )
 
         self.test_position += 0.1
 
-
     def update_live_spectrum(self):
-        """Read and display one live PSD frame from the receiver."""
+        """Read and display one live PSD frame."""
         if self.receiver is None:
             return
-        
-        frequency_data, power_data = self.receiver.get_spectrum()
 
-        if frequency_data is None or power_data is None:
+        frequency_data, power_data = (
+            self.receiver.get_spectrum()
+        )
+
+        if (
+            frequency_data is None
+            or power_data is None
+        ):
             return
-        
-        self.spectrum_widget.update_spectrum(frequency_data, power_data)
 
-        self.spectrogram_widget.update_spectrogram(frequency_data, power_data)
+        self.spectrum_widget.update_spectrum(
+            frequency_data,
+            power_data,
+        )
+
+        self.spectrogram_widget.update_spectrogram(
+            frequency_data,
+            power_data,
+        )
 
         self.spectrogram_buffer.create_frame(
             power_data
         )
 
-        model_input = self.spectrogram_buffer.get_model_input()
+        self.latest_model_image = (
+            self.spectrogram_buffer.get_model_image()
+        )
 
-        # if model_input is not None:
-        #     print(
-        #         "AI spectrogram shape:",
-        #         model_input.shape,
-        #         "Range:",
-        #         model_input.min(),
-        #         model_input.max(),
-        #     )
+        self.latest_frequency_range = (
+            float(frequency_data.min()),
+            float(frequency_data.max()),
+        )
 
+    def request_model_inference(self):
+        """Send the latest spectrogram to Roboflow."""
+        if self.inference_busy:
+            return
+
+        if not self.spectrogram_buffer.is_ready():
+            return
+
+        if self.latest_model_image is None:
+            return
+
+        if self.latest_frequency_range is None:
+            return
+
+        start_frequency_mhz = (
+            self.latest_frequency_range[0]
+        )
+
+        stop_frequency_mhz = (
+            self.latest_frequency_range[1]
+        )
+
+        request = {
+            "image": self.latest_model_image.copy(),
+            "start_frequency_mhz":
+                start_frequency_mhz,
+            "stop_frequency_mhz":
+                stop_frequency_mhz,
+        }
+
+        self.inference_busy = True
+        self.request_inference.emit(request)
+
+    def handle_detections(self, result):
+        """Display AI detections on the spectrum."""
+        predictions = result["predictions"]
+
+        self.spectrum_widget.set_detections(
+            predictions=predictions,
+            start_frequency_mhz=result[
+                "start_frequency_mhz"
+            ],
+            stop_frequency_mhz=result[
+                "stop_frequency_mhz"
+            ],
+            image_width=result["image_width"],
+            confidence_threshold=0.50,
+        )
+
+        visible_count = sum(
+            float(
+                prediction.get(
+                    "confidence",
+                    0.0,
+                )
+            ) >= 0.50
+            for prediction in predictions
+        )
+
+        self.status_label.setText(
+            "Status: Receiving | AI detections: {}".format(
+                visible_count
+            )
+        )
+
+    def handle_inference_started(self):
+        """Show that hosted inference is running."""
+        self.status_label.setText(
+            "Status: Receiving | AI analysing"
+        )
+
+    def handle_inference_finished(self):
+        """Allow another inference request."""
+        self.inference_busy = False
+
+    def handle_inference_error(self, error):
+        """Display an inference error."""
+        self.inference_busy = False
+
+        self.status_label.setText(
+            "Status: Receiving | AI error"
+        )
+
+        print("Roboflow inference error:", error)
 
     def start_scan(self):
-        """Start the scanning process and update the status label. Start the AIR7201-B receiver."""
-        # self.status_label.setText("Status: Running")
-        # self.spectrum_timer.start(200)
+        """Start the AIR7201-B receiver."""
         try:
-            centre_frequency = float(self.frequency_input.text()) * 1e6
-            sample_rate = float(self.sample_rate_input.text()) * 1e6
+            centre_frequency = (
+                float(
+                    self.frequency_input.text()
+                )
+                * 1e6
+            )
+
+            sample_rate = (
+                float(
+                    self.sample_rate_input.text()
+                )
+                * 1e6
+            )
 
         except ValueError:
-            self.status_label.setText("Status: Invalid settings")
+            self.status_label.setText(
+                "Status: Invalid settings"
+            )
             return
-        
+
         try:
             self.receiver = AirReceiver(
                 centre_frequency=centre_frequency,
@@ -197,37 +382,67 @@ class MainWindow(QMainWindow):
             )
 
             self.receiver.start()
-            self.spectrum_timer.start(500)  # Update the spectrum every 500 ms
-            self.status_label.setText("Status: Receiving")
+
+            self.spectrum_timer.start(500)
+            self.inference_timer.start()
+
+            self.status_label.setText(
+                "Status: Receiving"
+            )
 
         except Exception as error:
-            self.status_label.setText("Status: Receiver error")
+            self.status_label.setText(
+                "Status: Receiver error"
+            )
+
             print("Receiver error:", error)
 
-
     def stop_scan(self):
-        """Stop the scanning process and update the status label. Stop the AIR7201-B receiver."""
+        """Stop the AIR7201-B receiver."""
         self.spectrum_timer.stop()
+        self.inference_timer.stop()
 
         if self.receiver is not None:
             self.receiver.stop()
             self.receiver = None
 
-        self.status_label.setText("Status: Stopped")
+        self.latest_model_image = None
+        self.latest_frequency_range = None
+        self.inference_busy = False
 
+        self.spectrum_widget.clear_detections()
+
+        self.status_label.setText(
+            "Status: Stopped"
+        )
 
     def apply_settings(self):
-        """Apply updated frequency and sample-rate settings."""
+        """Apply updated receiver settings."""
         try:
-            centre_frequency = float(self.frequency_input.text()) * 1e6
-            sample_rate = float(self.sample_rate_input.text()) * 1e6
+            centre_frequency = (
+                float(
+                    self.frequency_input.text()
+                )
+                * 1e6
+            )
+
+            sample_rate = (
+                float(
+                    self.sample_rate_input.text()
+                )
+                * 1e6
+            )
 
         except ValueError:
-            self.status_label.setText("Status: Invalid settings")
+            self.status_label.setText(
+                "Status: Invalid settings"
+            )
             return
 
         if sample_rate > 100e6:
-            self.status_label.setText("Status: Maximum sample rate is 100 MS/s")
+            self.status_label.setText(
+                "Status: Maximum sample rate is 100 MS/s"
+            )
             return
 
         was_running = self.receiver is not None
@@ -236,8 +451,18 @@ class MainWindow(QMainWindow):
             self.stop_scan()
             self.start_scan()
         else:
-            self.status_label.setText("Status: Settings updated")
-        
+            self.status_label.setText(
+                "Status: Settings updated"
+            )
+
+    def closeEvent(self, event):
+        """Stop the receiver and inference thread."""
+        self.stop_scan()
+
+        self.inference_thread.quit()
+        self.inference_thread.wait(3000)
+
+        event.accept()
 
 
 app = QApplication(sys.argv)
