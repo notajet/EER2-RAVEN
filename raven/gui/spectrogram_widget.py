@@ -25,13 +25,13 @@ class SpectrogramWidget(FigureCanvasQTAgg):
 
         for spine in self.axis.spines.values():
             spine.set_edgecolor("#1fa8d1")
-        
+
         self.history_size = history_size
         self.history = None
         self.image = None
 
         self.figure.tight_layout()
-    
+
     def update_spectrogram(self, frequency_data, power_data):
         """Add one PSD frame to the scrolling spectrogram."""
         if self.history is None:
@@ -53,7 +53,7 @@ class SpectrogramWidget(FigureCanvasQTAgg):
                     self.history_size,
                 ],
             )
-        
+
         # Roll the history to make room for the new frame and add the new power data
         self.history = np.roll(self.history, -1, axis=0)
         self.history[-1, :] = power_data
@@ -71,6 +71,5 @@ class SpectrogramWidget(FigureCanvasQTAgg):
 
         if maximum_power > minimum_power:
             self.image.set_clim(minimum_power, maximum_power)
-        
+
         self.draw_idle()  # Redraw the canvas to reflect the updated data
-    
