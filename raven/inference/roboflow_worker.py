@@ -1,4 +1,4 @@
-"""Background worker for hosted Roboflow inference."""
+"""Background Roboflow inference worker for the RAVEN GUI."""
 
 import os
 import tempfile
@@ -21,14 +21,15 @@ class RoboflowWorker(QObject):
     )
 
     def __init__(self):
-        """Initialize the inference worker."""
+        """Initialize the Roboflow inference worker."""
         super().__init__()
 
         self.client = None
         self.busy = False
 
-    def _create_client(self):
-        """Create the Roboflow client when inference first runs."""
+
+    def create_client(self):
+        """Create the Roboflow client when it is first needed."""
         if self.client is not None:
             return
 
@@ -39,6 +40,7 @@ class RoboflowWorker(QObject):
                 "ROBOFLOW_API_KEY is not set."
             )
 
+        # Import here so starting the GUI is not delayed by the SDK
         from inference_sdk import InferenceHTTPClient
 
         self.client = InferenceHTTPClient(
@@ -46,8 +48,9 @@ class RoboflowWorker(QObject):
             api_key=api_key,
         )
 
+
     @staticmethod
-    def _find_predictions(value):
+    def find_predictions(value):
         """Find the predictions list inside a workflow response."""
         if isinstance(value, dict):
             predictions = value.get("predictions")
@@ -56,7 +59,7 @@ class RoboflowWorker(QObject):
                 return predictions
 
             for child_value in value.values():
-                result = RoboflowWorker._find_predictions(
+                result = RoboflowWorker.find_predictions(
                     child_value
                 )
 
@@ -65,16 +68,19 @@ class RoboflowWorker(QObject):
 
         elif isinstance(value, list):
             for item in value:
-                result = RoboflowWorker._find_predictions(item)
+                result = RoboflowWorker.find_predictions(
+                    item
+                )
 
                 if result is not None:
                     return result
 
         return None
 
+
     @pyqtSlot(object)
     def run_inference(self, request):
-        """Run inference on a spectrogram image."""
+        """Run the Roboflow workflow on one spectrogram image."""
         if self.busy:
             return
 
@@ -84,7 +90,7 @@ class RoboflowWorker(QObject):
         temporary_path = None
 
         try:
-            self._create_client()
+            self.create_client()
 
             image_array = request["image"]
 
@@ -94,7 +100,9 @@ class RoboflowWorker(QObject):
             ) as temporary_file:
                 temporary_path = temporary_file.name
 
-            Image.fromarray(image_array).save(
+            Image.fromarray(
+                image_array
+            ).save(
                 temporary_path
             )
 
@@ -107,7 +115,9 @@ class RoboflowWorker(QObject):
                 use_cache=False,
             )
 
-            predictions = self._find_predictions(result)
+            predictions = self.find_predictions(
+                result
+            )
 
             if predictions is None:
                 predictions = []
@@ -126,7 +136,9 @@ class RoboflowWorker(QObject):
             self.detections_ready.emit(response)
 
         except Exception as error:
-            self.inference_error.emit(str(error))
+            self.inference_error.emit(
+                str(error)
+            )
 
         finally:
             if temporary_path is not None:
