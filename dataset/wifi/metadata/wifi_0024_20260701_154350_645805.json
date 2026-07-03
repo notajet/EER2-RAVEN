@@ -1,0 +1,14 @@
+{
+    "label": "wifi",
+    "capture_time": "2026-07-01T15:43:50.818451",
+    "receiver_centre_frequency_mhz": 2437.0,
+    "receiver_sample_rate_msps": 100.0,
+    "start_frequency_mhz": 2387.0,
+    "stop_frequency_mhz": 2486.993896484375,
+    "spectrogram_shape": [
+        256,
+        512
+    ],
+    "image_file": "dataset/wifi/images/wifi_0024_20260701_154350_645805.png",
+    "array_file": "dataset/wifi/arrays/wifi_0024_20260701_154350_645805.npy"
+}

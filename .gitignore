@@ -1,1 +1,6 @@
-
+.venv/
+.venv-roboflow/
+__pycache__/
+*.pyc
+prediction.png
+prediction.json

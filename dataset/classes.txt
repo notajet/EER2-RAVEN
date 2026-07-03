@@ -1,0 +1,9 @@
+am
+fm
+ask
+fsk
+psk
+qam
+ofdm
+tone
+other
