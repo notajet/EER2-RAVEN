@@ -1,4 +1,6 @@
 """RAVEN RF System GUI Application"""
+
+"Currently about 30% through the development of the RAVEN GUI application. This is a work in progress and is not yet complete."
 import sys
 import numpy as np
 from PyQt5.QtCore import QThread, QTimer, pyqtSignal
