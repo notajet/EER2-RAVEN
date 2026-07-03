@@ -19,7 +19,7 @@ class RoboflowWorker(QObject):
 
     WORKSPACE_NAME = "egh455-vbb5h"
     WORKFLOW_ID = (
-        "spectrum-vspectrum-6sh0m-2-rfdetr-small-t1-logic"
+        "raven-phsps-1-rfdetr-medium-t1"
     )
 
     def __init__(self):

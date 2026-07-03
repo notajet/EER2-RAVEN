@@ -51,7 +51,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(QLabel("Sample Rate (MS/s)"))
 
         self.sample_rate_input = QLineEdit()
-        self.sample_rate_input.setText("31.25")
+        self.sample_rate_input.setText("100")
         layout.addWidget(self.sample_rate_input)
 
         self.start_button = QPushButton("Start")
@@ -331,7 +331,7 @@ class MainWindow(QMainWindow):
             )
 
             self.receiver.start()
-            self.spectrum_timer.start(10)  # Update the spectrum every 500 ms
+            self.spectrum_timer.start(100)  # Update the spectrum every 500 ms
 
             # Run AI inference every three seconds
             self.inference_timer.start()
