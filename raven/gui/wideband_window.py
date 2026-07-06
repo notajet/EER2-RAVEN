@@ -1,6 +1,6 @@
 """Wideband stitched-spectrum analysis window for RAVEN."""
 
-from PyQt5.QtCore import Qt
+from PyQt5.QtCore import Qt, pyqtSignal, QThread
 from PyQt5.QtGui import QPixmap
 from PyQt5.QtWidgets import (
     QFileDialog,
@@ -16,9 +16,14 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
+from scanning.stepped_scan_worker import SteppedScanWorker
+
 
 class WidebandWindow(QMainWindow):
     """Display controls and outputs for offline wideband analysis."""
+
+    # Send wideband scan settings to the stepped-frequency worker
+    request_scan = pyqtSignal(object)
 
     def __init__(self):
         """Initialize the wideband analysis window."""
@@ -30,15 +35,43 @@ class WidebandWindow(QMainWindow):
 
         self.resize(
             1400,
-            850,
+            900,
         )
 
         self.setMinimumSize(
             1000,
-            650,
+            700,
         )
 
         self.output_directory = None
+
+        ###============================================
+        # Set up the stepped-frequency scan worker
+        self.scan_thread = QThread()
+        self.scan_worker = SteppedScanWorker()
+
+        self.scan_worker.moveToThread(
+            self.scan_thread
+        )
+
+        self.request_scan.connect(
+            self.scan_worker.run_scan
+        )
+
+        self.scan_worker.progress_updated.connect(
+            self.handle_scan_progress
+        )
+
+        self.scan_worker.scan_finished.connect(
+            self.handle_scan_finished
+        )
+
+        self.scan_worker.scan_error.connect(
+            self.handle_scan_error
+        )
+
+        self.scan_thread.start()
+        ###============================================
 
         main_widget = QWidget()
         main_layout = QVBoxLayout(main_widget)
@@ -135,7 +168,7 @@ class WidebandWindow(QMainWindow):
 
         self.image_label.setMinimumSize(
             1800,
-            360,
+            470,
         )
 
         self.scroll_area = QScrollArea()
@@ -161,7 +194,7 @@ class WidebandWindow(QMainWindow):
 
         main_layout.addWidget(
             display_frame,
-            2,
+            3,
         )
         ###============================================
 
@@ -205,7 +238,7 @@ class WidebandWindow(QMainWindow):
         )
 
         self.start_frequency_input = QLineEdit(
-            "2300"
+            "2400"
         )
 
         controls_layout.addWidget(
@@ -217,7 +250,7 @@ class WidebandWindow(QMainWindow):
         )
 
         self.stop_frequency_input = QLineEdit(
-            "2500"
+            "2485"
         )
 
         controls_layout.addWidget(
@@ -275,7 +308,7 @@ class WidebandWindow(QMainWindow):
             1000,
         )
         self.frames_input.setValue(
-            256
+            40
         )
 
         controls_layout.addWidget(
@@ -440,6 +473,14 @@ class WidebandWindow(QMainWindow):
             self.choose_output_folder
         )
 
+        self.start_scan_button.clicked.connect(
+            self.start_wideband_scan
+        )
+
+        self.stop_scan_button.clicked.connect(
+            self.stop_wideband_scan
+        )
+
         self.setCentralWidget(
             main_widget
         )
@@ -540,6 +581,17 @@ class WidebandWindow(QMainWindow):
                 min-width: 30px;
                 border-radius: 4px;
             }
+
+            QScrollBar:vertical {
+                background-color: #071018;
+                width: 14px;
+            }
+
+            QScrollBar::handle:vertical {
+                background-color: #0b6f91;
+                min-height: 30px;
+                border-radius: 4px;
+            }
             """
         )
 
@@ -563,6 +615,234 @@ class WidebandWindow(QMainWindow):
             )
 
 
+    def start_wideband_scan(self):
+        """Start the stepped-frequency wideband scan."""
+        try:
+            start_frequency_mhz = float(
+                self.start_frequency_input.text()
+            )
+
+            stop_frequency_mhz = float(
+                self.stop_frequency_input.text()
+            )
+
+            sample_rate_msps = float(
+                self.sample_rate_input.text()
+            )
+
+            step_size_mhz = float(
+                self.step_size_input.text()
+            )
+
+            settle_time_ms = int(
+                self.settle_time_input.value()
+            )
+
+            frames_per_capture = int(
+                self.frames_input.value()
+            )
+
+        except ValueError:
+            self.scan_status_label.setText(
+                "Scan status: Invalid scan settings"
+            )
+            return
+
+        if stop_frequency_mhz <= start_frequency_mhz:
+            self.scan_status_label.setText(
+                "Scan status: Stop frequency must be higher than start frequency"
+            )
+            return
+
+        if sample_rate_msps <= 0:
+            self.scan_status_label.setText(
+                "Scan status: Sample rate must be positive"
+            )
+            return
+
+        if step_size_mhz <= 0:
+            self.scan_status_label.setText(
+                "Scan status: Step size must be positive"
+            )
+            return
+
+        settings = {
+            "start_frequency_mhz":
+                start_frequency_mhz,
+            "stop_frequency_mhz":
+                stop_frequency_mhz,
+            "sample_rate_msps":
+                sample_rate_msps,
+            "step_size_mhz":
+                step_size_mhz,
+            "settle_time_ms":
+                settle_time_ms,
+            "frames_per_capture":
+                frames_per_capture,
+            "output_directory":
+                self.output_directory,
+        }
+
+        self.scan_status_label.setText(
+            "Scan status: Starting"
+        )
+
+        self.coverage_label.setText(
+            "Frequency coverage: {:.1f}–{:.1f} MHz".format(
+                start_frequency_mhz,
+                stop_frequency_mhz,
+            )
+        )
+
+        self.capture_count_label.setText(
+            "Images captured: 0"
+        )
+
+        self.detection_count_label.setText(
+            "Detections: 0"
+        )
+
+        self.current_frequency_label.setText(
+            "Current centre frequency: --"
+        )
+
+        self.results_label.setText(
+            "Wideband scan running..."
+        )
+
+        self.start_scan_button.setEnabled(
+            False
+        )
+
+        self.request_scan.emit(
+            settings
+        )
+
+
+    def stop_wideband_scan(self):
+        """Request the stepped-frequency scan to stop."""
+        self.scan_worker.request_stop()
+
+        self.scan_status_label.setText(
+            "Scan status: Stop requested"
+        )
+
+
+    def handle_scan_progress(self, progress):
+        """Update the wideband window while a scan is running."""
+        self.scan_status_label.setText(
+            "Scan status: Capturing segment {} of {}".format(
+                progress["segment_index"],
+                progress["segment_count"],
+            )
+        )
+
+        self.current_frequency_label.setText(
+            "Current centre frequency: {:.1f} MHz".format(
+                progress["centre_frequency_mhz"]
+            )
+        )
+
+        self.capture_count_label.setText(
+            "Images captured: {}".format(
+                progress["captured_count"]
+            )
+        )
+
+
+    def handle_scan_finished(self, result):
+        """Display the final wideband scan result."""
+        self.start_scan_button.setEnabled(
+            True
+        )
+
+        if result["status"] == "stopped":
+            self.scan_status_label.setText(
+                "Scan status: Stopped"
+            )
+
+            self.results_label.setText(
+                "Scan stopped. Output folder:\n{}".format(
+                    result["output_directory"]
+                )
+            )
+
+            return
+
+        stitched_result = result[
+            "stitched_result"
+        ]
+
+        stitched_image_path = stitched_result[
+            "stitched_image_path"
+        ]
+
+        self.display_stitched_image(
+            stitched_image_path
+        )
+
+        self.scan_status_label.setText(
+            "Scan status: Complete"
+        )
+
+        self.capture_count_label.setText(
+            "Images captured: {}".format(
+                result["captured_count"]
+            )
+        )
+
+        metadata = stitched_result[
+            "metadata"
+        ]
+
+        self.coverage_label.setText(
+            "Frequency coverage: {:.1f}–{:.1f} MHz".format(
+                metadata[
+                    "stitched_start_frequency_mhz"
+                ],
+                metadata[
+                    "stitched_stop_frequency_mhz"
+                ],
+            )
+        )
+
+        self.current_frequency_label.setText(
+            "Current centre frequency: Complete"
+        )
+
+        self.results_label.setText(
+            "Wideband stitched spectrogram saved.\n\n"
+            "Output folder:\n{}\n\n"
+            "Image:\n{}\n\n"
+            "Array:\n{}".format(
+                result["output_directory"],
+                stitched_result[
+                    "stitched_image_path"
+                ],
+                stitched_result[
+                    "stitched_array_path"
+                ],
+            )
+        )
+
+
+    def handle_scan_error(self, error):
+        """Display a wideband scan error."""
+        self.start_scan_button.setEnabled(
+            True
+        )
+
+        self.scan_status_label.setText(
+            "Scan status: Error"
+        )
+
+        self.results_label.setText(
+            "Wideband scan error:\n{}".format(
+                error
+            )
+        )
+
+
     def display_stitched_image(self, image_path):
         """Display a stitched image at its natural size."""
         image = QPixmap(
@@ -582,3 +862,13 @@ class WidebandWindow(QMainWindow):
         self.image_label.resize(
             image.size()
         )
+
+
+    def closeEvent(self, event):
+        """Stop the scan worker thread when closing the wideband window."""
+        self.scan_worker.request_stop()
+
+        self.scan_thread.quit()
+        self.scan_thread.wait(3000)
+
+        event.accept()
