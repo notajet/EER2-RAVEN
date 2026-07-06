@@ -11,7 +11,7 @@ class SpectrogramWidget(FigureCanvasQTAgg):
         """Initialize the spectrogram display."""
         self.figure = Figure(figsize=(7, 4), facecolor="#05090d", edgecolor="#fff0f0")
 
-        self.axes = self.figure.add_subplot(111)
+        #self.axes = self.figure.add_subplot(111)
 
         self.figure.subplots_adjust(
             left=0.12,
@@ -39,7 +39,7 @@ class SpectrogramWidget(FigureCanvasQTAgg):
         self.history = None
         self.image = None
 
-        self.figure.tight_layout()
+        #self.figure.tight_layout()
 
     def update_spectrogram(self, frequency_data, power_data):
         """Add one PSD frame to the scrolling spectrogram."""
