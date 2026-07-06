@@ -27,6 +27,9 @@ from gui.diagnostics_panel import DiagnosticsPanel
 from gui.inference_panel import InferencePanel
 from inference.inference_controller import InferenceController
 
+# Second window
+from gui.wideband_window import WidebandWindow
+
 
 class MainWindow(QMainWindow):
     """Main window for the RAVEN GUI application."""
@@ -128,6 +131,14 @@ class MainWindow(QMainWindow):
             self.stop_button
         )
 
+        self.wideband_button = QPushButton(
+            "Wideband Analysis"
+        )
+
+        controls_layout.addWidget(
+            self.wideband_button
+        )
+
         self.status_label = QLabel(
             "Status: Idle"
         )
@@ -227,6 +238,8 @@ class MainWindow(QMainWindow):
         self.start_button.clicked.connect(self.start_scan)
 
         self.stop_button.clicked.connect(self.stop_scan)
+
+        self.wideband_button.clicked.connect(self.open_wideband_window)
 
         self.frequency_input.returnPressed.connect(self.apply_settings)
         self.sample_rate_input.returnPressed.connect(self.apply_settings)
@@ -518,6 +531,14 @@ class MainWindow(QMainWindow):
         else:
             self.status_label.setText("Status: Settings updated")
 
+    def open_wideband_window(self):
+        """Open the offline wideband analysis window."""
+        if not hasattr(self, "wideband_window"):
+            self.wideband_window = WidebandWindow()
+
+        self.wideband_window.show()
+        self.wideband_window.raise_()
+        self.wideband_window.activateWindow()
 
     def closeEvent(self, event):
         """Stop the receiver and inference thread when closing the GUI."""
