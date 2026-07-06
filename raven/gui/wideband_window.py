@@ -34,13 +34,13 @@ class WidebandWindow(QMainWindow):
         )
 
         self.resize(
-            1400,
-            900,
+            1450,
+            1000,
         )
 
         self.setMinimumSize(
-            1000,
-            700,
+            1100,
+            800,
         )
 
         self.output_directory = None
@@ -131,6 +131,10 @@ class WidebandWindow(QMainWindow):
             "panelFrame"
         )
 
+        display_frame.setMinimumHeight(
+            520
+        )
+
         display_layout = QVBoxLayout(
             display_frame
         )
@@ -167,11 +171,16 @@ class WidebandWindow(QMainWindow):
         )
 
         self.image_label.setMinimumSize(
-            1800,
-            470,
+            2200,
+            620,
         )
 
         self.scroll_area = QScrollArea()
+
+        self.scroll_area.setMinimumHeight(
+            470
+        )
+
         self.scroll_area.setWidgetResizable(
             False
         )
@@ -194,7 +203,7 @@ class WidebandWindow(QMainWindow):
 
         main_layout.addWidget(
             display_frame,
-            3,
+            5,
         )
         ###============================================
 
@@ -465,7 +474,7 @@ class WidebandWindow(QMainWindow):
 
         main_layout.addLayout(
             bottom_layout,
-            1,
+            2,
         )
         ###============================================
 
