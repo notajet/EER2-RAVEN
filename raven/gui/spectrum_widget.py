@@ -15,6 +15,14 @@ class SpectrumWidget(FigureCanvasQTAgg):
            facecolor="#05090d",
            edgecolor="#fff0f0"
         )
+
+        self.figure.subplots_adjust(
+            left=0.12,
+            right=0.98,
+            top=0.90,
+            bottom=0.18,
+        )
+        
         super().__init__(self.figure) # Initialize the FigureCanvasQTAgg with the figure
 
         # Set the features of the plot
