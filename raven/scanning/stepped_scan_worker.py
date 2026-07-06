@@ -470,7 +470,7 @@ class SteppedScanWorker(QObject):
             stitched_spectrogram.shape[1] / 90.0,
         )
 
-        figure_height = 3.6
+        figure_height = 6.0
 
         figure = plt.figure(
             figsize=(
