@@ -4,7 +4,7 @@
 
 import sys
 import numpy as np
-from PyQt5.QtCore import QThread, QTimer, pyqtSignal
+from PyQt5.QtCore import QTimer, pyqtSignal
 
 from PyQt5.QtWidgets import (
     QApplication,
@@ -23,56 +23,157 @@ from gui.spectrum_widget import SpectrumWidget
 from radio.receiver import AirReceiver
 from inference.spectrogram_buffer import SpectrogramBuffer
 from gui.spectrogram_widget import SpectrogramWidget
-from inference.roboflow_worker import RoboflowWorker
+from gui.diagnostics_panel import DiagnosticsPanel
+from gui.inference_panel import InferencePanel
+from inference.inference_controller import InferenceController
 
 
 class MainWindow(QMainWindow):
     """Main window for the RAVEN GUI application."""
-
-    # Send spectrogram images to the Roboflow worker thread
-    request_inference = pyqtSignal(object)
 
     def __init__(self):
         """Initialize the main window of the RAVEN GUI application."""
         super().__init__()
 
         self.setWindowTitle("RAVEN")
-        self.resize(900, 700)
-        self.setMinimumSize(200, 160)
+        self.resize(1450, 850)
+        self.setMinimumSize(1000, 650)
 
+        ###============================================
+        # Set up the main application layout
         layout = QVBoxLayout()
+        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setSpacing(8)
 
-        title = QLabel("RAVEN RF System")
-        layout.addWidget(title)
+        title_frame = QFrame()
+        title_frame.setObjectName("titleFrame")
 
-        layout.addWidget(QLabel("Centre Frequency (MHz)"))
+        title_layout = QHBoxLayout(title_frame)
+        title_layout.setContentsMargins(16, 10, 16, 10)
+
+        title = QLabel(
+            "RAVEN — Edge-Based Cognitive RF System"
+        )
+        title.setObjectName("mainTitle")
+        title_layout.addWidget(title)
+
+        device_title = QLabel(
+            "Deepwave AIR7201-B"
+        )
+        device_title.setObjectName("deviceTitle")
+        title_layout.addWidget(device_title)
+
+        title_layout.addStretch()
+
+        layout.addWidget(title_frame)
+
+        content_layout = QHBoxLayout()
+        content_layout.setSpacing(8)
+        ###============================================
+
+        ###============================================
+        # Add the scan controls to the left side
+        controls_frame = QFrame()
+        controls_frame.setObjectName("panelFrame")
+        controls_frame.setMaximumWidth(290)
+
+        controls_layout = QVBoxLayout(controls_frame)
+
+        controls_layout.setContentsMargins(
+            14,
+            14,
+            14,
+            14,
+        )
+
+        controls_layout.setSpacing(8)
+
+        controls_heading = QLabel(
+            "SCAN CONTROL"
+        )
+        controls_heading.setObjectName(
+            "panelHeading"
+        )
+        controls_layout.addWidget(
+            controls_heading
+        )
+
+        controls_layout.addWidget(
+            QLabel("Centre Frequency (MHz)")
+        )
 
         self.frequency_input = QLineEdit()
         self.frequency_input.setText("2442")
-        layout.addWidget(self.frequency_input)
+        controls_layout.addWidget(
+            self.frequency_input
+        )
 
-        layout.addWidget(QLabel("Sample Rate (MS/s)"))
+        controls_layout.addWidget(
+            QLabel("Sample Rate (MS/s)")
+        )
 
         self.sample_rate_input = QLineEdit()
         self.sample_rate_input.setText("100")
-        layout.addWidget(self.sample_rate_input)
+        controls_layout.addWidget(
+            self.sample_rate_input
+        )
 
         self.start_button = QPushButton("Start")
         self.stop_button = QPushButton("Stop")
 
-        layout.addWidget(self.start_button)
-        layout.addWidget(self.stop_button)
+        controls_layout.addWidget(
+            self.start_button
+        )
+        controls_layout.addWidget(
+            self.stop_button
+        )
 
-        self.status_label = QLabel("Status: Idle")
-        layout.addWidget(self.status_label)
+        self.status_label = QLabel(
+            "Status: Idle"
+        )
+        self.status_label.setObjectName(
+            "statusLabel"
+        )
+        self.status_label.setWordWrap(True)
 
+        controls_layout.addWidget(
+            self.status_label
+        )
+
+        controls_layout.addStretch()
+
+        content_layout.addWidget(
+            controls_frame
+        )
         ###============================================
         # Add the spectrum widget to the layout
+        display_frame = QFrame()
+        display_frame.setObjectName("panelFrame")
+
+        display_layout = QVBoxLayout(display_frame)
+
+        display_layout.setContentsMargins(
+            8,
+            8,
+            8,
+            8,
+        )
+
+        display_layout.setSpacing(4)
+
         self.spectrum_widget = SpectrumWidget()
-        layout.addWidget(self.spectrum_widget)
+        display_layout.addWidget(self.spectrum_widget, 1)
 
         self.spectrogram_widget = SpectrogramWidget()
-        layout.addWidget(self.spectrogram_widget)
+        display_layout.addWidget(
+            self.spectrogram_widget,
+            1,
+        )
+
+        content_layout.addWidget(
+            display_frame,
+            1,
+        )
 
         self.receiver = None
 
@@ -86,47 +187,41 @@ class MainWindow(QMainWindow):
 
         self.test_position = 0.0
         ###============================================
+        ###============================================
+        # Add the AI inference display to the right side
+        self.inference_panel = InferencePanel()
+        self.inference_panel.setMinimumWidth(300)
+        self.inference_panel.setMaximumWidth(390)
+
+        content_layout.addWidget(
+            self.inference_panel
+        )
+
+        layout.addLayout(
+            content_layout,
+            1,
+        )
+        ###============================================
 
         ###============================================
+        # Add the device diagnostics panel
+        self.diagnostics_panel = DiagnosticsPanel()
+
+        layout.addWidget(
+            self.diagnostics_panel
+        )
+        ###============================================
+        ###============================================
         # Set up background Roboflow inference
-        self.latest_model_image = None
-        self.latest_frequency_range = None
-        self.inference_busy = False
+        self.inference_controller = InferenceController(inference_interval_ms = 3000)
+        
+        self.inference_controller.detections_ready.connect(self.handle_detections)
 
-        self.inference_timer = QTimer()
-        self.inference_timer.setInterval(3000)
-        self.inference_timer.timeout.connect(
-            self.request_model_inference
-        )
+        self.inference_controller.status_changed.connect(self.handle_inference_status)
 
-        self.inference_thread = QThread()
-        self.inference_worker = RoboflowWorker()
+        self.inference_controller.error_occurred.connect(self.handle_inference_error)
 
-        self.inference_worker.moveToThread(
-            self.inference_thread
-        )
-
-        self.request_inference.connect(
-            self.inference_worker.run_inference
-        )
-
-        self.inference_worker.detections_ready.connect(
-            self.handle_detections
-        )
-
-        self.inference_worker.inference_started.connect(
-            self.handle_inference_started
-        )
-
-        self.inference_worker.inference_finished.connect(
-            self.handle_inference_finished
-        )
-
-        self.inference_worker.inference_error.connect(
-            self.handle_inference_error
-        )
-
-        self.inference_thread.start()
+        #self.inference_thread.start()
         ###============================================
 
         self.start_button.clicked.connect(self.start_scan)
@@ -149,6 +244,63 @@ class MainWindow(QMainWindow):
                 background-color: #05090d;
                 color: white;
                 font-size: 14px;
+            }
+
+            #titleFrame {
+                background-color: #091721;
+                border: 1px solid #17445a;
+                border-radius: 4px;
+            }
+
+            #mainTitle {
+                color: #d9edf5;
+                font-size: 22px;
+                font-weight: bold;
+            }
+
+            #deviceTitle {
+                color: #8fa8b5;
+                font-size: 14px;
+                padding-left: 14px;
+            }
+
+            #panelFrame {
+                background-color: #071018;
+                border: 1px solid #17445a;
+                border-radius: 5px;
+            }
+
+            #diagnosticsFrame {
+                background-color: #071018;
+                border: 1px solid #17445a;
+                border-radius: 5px;
+            }
+
+            #panelHeading {
+                color: #20b7e5;
+                font-size: 15px;
+                font-weight: bold;
+                padding: 3px;
+            }
+
+            #statusLabel {
+                color: #d9edf5;
+                padding-top: 5px;
+            }
+
+            #placeholderText {
+                color: #718896;
+                background-color: #050b10;
+                border-top: 1px solid #112b38;
+                padding: 9px;
+            }
+
+            #informationText {
+                color: #b7c9d3;
+                background-color: #09141c;
+                border: 1px solid #112b38;
+                border-radius: 3px;
+                padding: 8px;
             }
 
             QLineEdit {
@@ -228,40 +380,23 @@ class MainWindow(QMainWindow):
 
         ###============================================
         # Store the latest spectrogram image for Roboflow inference
-        self.latest_model_image = (
+        model_image = (
             self.spectrogram_buffer.get_model_image()
         )
 
-        self.latest_frequency_range = (
-            float(frequency_data.min()),
-            float(frequency_data.max()),
+        self.inference_controller.update_input(
+            model_image=model_image,
+            start_frequency_mhz=float(
+                frequency_data.min()
+            ),
+            stop_frequency_mhz=float(
+                frequency_data.max()
+            ),
+            spectrogram_ready=(
+                self.spectrogram_buffer.is_ready()
+            ),
         )
         ###============================================
-
-
-    def request_model_inference(self):
-        """Send the latest spectrogram image to Roboflow."""
-        if self.inference_busy:
-            return
-
-        if self.latest_model_image is None:
-            return
-
-        if self.latest_frequency_range is None:
-            return
-
-        if not self.spectrogram_buffer.is_ready():
-            return
-
-        request = {
-            "image": self.latest_model_image.copy(),
-            "start_frequency_mhz": self.latest_frequency_range[0],
-            "stop_frequency_mhz": self.latest_frequency_range[1],
-        }
-
-        self.inference_busy = True
-        self.request_inference.emit(request)
-
 
     def handle_detections(self, result):
         """Show Roboflow detections on the RF spectrum."""
@@ -275,15 +410,21 @@ class MainWindow(QMainWindow):
             confidence_threshold=0.50,
         )
 
-        visible_detections = 0
-
-        for prediction in predictions:
-            confidence = float(
-                prediction.get("confidence", 0.0)
+        visible_detections = (
+            self.inference_panel.update_detections(
+                predictions=predictions,
+                start_frequency_mhz=result[
+                    "start_frequency_mhz"
+                ],
+                stop_frequency_mhz=result[
+                    "stop_frequency_mhz"
+                ],
+                image_width=result[
+                    "image_width"
+                ],
+                confidence_threshold=0.50,
             )
-
-            if confidence >= 0.50:
-                visible_detections += 1
+        )
 
         self.status_label.setText(
             "Status: Receiving | AI detections: {}".format(
@@ -291,27 +432,18 @@ class MainWindow(QMainWindow):
             )
         )
 
+    def handle_inference_status(self, status):
+        """Update the GUI using the current inference state."""
+        self.inference_panel.set_status(status)
 
-    def handle_inference_started(self):
-        """Update the status while Roboflow inference is running."""
-        self.status_label.setText(
-            "Status: Receiving | AI analysing"
-        )
+        if status == "analysing":
+            self.status_label.setText("Status: Receiving | AI analysing")
 
-
-    def handle_inference_finished(self):
-        """Allow the next Roboflow inference request."""
-        self.inference_busy = False
-
+        elif status == "error":
+            self.status_label.setText("Status: Receiving | AI error")
 
     def handle_inference_error(self, error):
         """Display a Roboflow inference error."""
-        self.inference_busy = False
-
-        self.status_label.setText(
-            "Status: Receiving | AI error"
-        )
-
         print("Roboflow inference error:", error)
 
 
@@ -337,7 +469,7 @@ class MainWindow(QMainWindow):
             self.spectrum_timer.start(100)  # Update the spectrum every 500 ms
 
             # Run AI inference every three seconds
-            self.inference_timer.start()
+            self.inference_controller.start()
 
             self.status_label.setText("Status: Receiving")
 
@@ -351,17 +483,15 @@ class MainWindow(QMainWindow):
         self.spectrum_timer.stop()
 
         # Stop automatic Roboflow inference
-        self.inference_timer.stop()
+        self.inference_controller.stop()
 
         if self.receiver is not None:
             self.receiver.stop()
             self.receiver = None
 
-        self.latest_model_image = None
-        self.latest_frequency_range = None
-        self.inference_busy = False
-
         self.spectrum_widget.clear_detections()
+
+        self.inference_panel.reset()
 
         self.status_label.setText("Status: Stopped")
 
@@ -393,8 +523,7 @@ class MainWindow(QMainWindow):
         """Stop the receiver and inference thread when closing the GUI."""
         self.stop_scan()
 
-        self.inference_thread.quit()
-        self.inference_thread.wait(3000)
+        self.inference_controller.shutdown()
 
         event.accept()
 
