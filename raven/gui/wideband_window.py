@@ -12,6 +12,7 @@ from PyQt5.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSpinBox,
+    QSplitter,
     QVBoxLayout,
     QWidget,
 )
@@ -35,15 +36,16 @@ class WidebandWindow(QMainWindow):
 
         self.resize(
             1450,
-            1000,
+            920,
         )
 
         self.setMinimumSize(
             1100,
-            800,
+            760,
         )
 
         self.output_directory = None
+        self.stitched_display_height = 360
 
         ###============================================
         # Set up the stepped-frequency scan worker
@@ -125,6 +127,13 @@ class WidebandWindow(QMainWindow):
         ###============================================
 
         ###============================================
+        # Add a splitter so the stitched display does not crush controls
+        splitter = QSplitter(
+            Qt.Vertical
+        )
+        ###============================================
+
+        ###============================================
         # Add the scrollable stitched image display
         display_frame = QFrame()
         display_frame.setObjectName(
@@ -132,7 +141,7 @@ class WidebandWindow(QMainWindow):
         )
 
         display_frame.setMinimumHeight(
-            520
+            390
         )
 
         display_layout = QVBoxLayout(
@@ -171,14 +180,14 @@ class WidebandWindow(QMainWindow):
         )
 
         self.image_label.setMinimumSize(
-            2200,
-            620,
+            1600,
+            self.stitched_display_height,
         )
 
         self.scroll_area = QScrollArea()
 
         self.scroll_area.setMinimumHeight(
-            470
+            350
         )
 
         self.scroll_area.setWidgetResizable(
@@ -190,7 +199,7 @@ class WidebandWindow(QMainWindow):
         )
 
         self.scroll_area.setVerticalScrollBarPolicy(
-            Qt.ScrollBarAsNeeded
+            Qt.ScrollBarAlwaysOff
         )
 
         self.scroll_area.setWidget(
@@ -201,22 +210,38 @@ class WidebandWindow(QMainWindow):
             self.scroll_area
         )
 
-        main_layout.addWidget(
-            display_frame,
-            5,
+        splitter.addWidget(
+            display_frame
         )
         ###============================================
 
         ###============================================
         # Add bottom controls and outputs
-        bottom_layout = QHBoxLayout()
+        bottom_widget = QWidget()
+        bottom_layout = QHBoxLayout(
+            bottom_widget
+        )
+        bottom_layout.setContentsMargins(
+            0,
+            0,
+            0,
+            0,
+        )
         bottom_layout.setSpacing(
             8
+        )
+
+        bottom_widget.setMinimumHeight(
+            330
         )
 
         controls_frame = QFrame()
         controls_frame.setObjectName(
             "panelFrame"
+        )
+
+        controls_frame.setMinimumWidth(
+            340
         )
 
         controls_layout = QVBoxLayout(
@@ -228,6 +253,10 @@ class WidebandWindow(QMainWindow):
             14,
             14,
             14,
+        )
+
+        controls_layout.setSpacing(
+            6
         )
 
         controls_heading = QLabel(
@@ -288,23 +317,6 @@ class WidebandWindow(QMainWindow):
 
         controls_layout.addWidget(
             self.step_size_input
-        )
-
-        controls_layout.addWidget(
-            QLabel("Settle Time (ms)")
-        )
-
-        self.settle_time_input = QSpinBox()
-        self.settle_time_input.setRange(
-            0,
-            5000,
-        )
-        self.settle_time_input.setValue(
-            250
-        )
-
-        controls_layout.addWidget(
-            self.settle_time_input
         )
 
         controls_layout.addWidget(
@@ -472,9 +484,20 @@ class WidebandWindow(QMainWindow):
             2,
         )
 
-        main_layout.addLayout(
-            bottom_layout,
-            2,
+        splitter.addWidget(
+            bottom_widget
+        )
+
+        splitter.setSizes(
+            [
+                480,
+                360,
+            ]
+        )
+
+        main_layout.addWidget(
+            splitter,
+            1,
         )
         ###============================================
 
@@ -558,17 +581,19 @@ class WidebandWindow(QMainWindow):
                 background-color: #102431;
                 border: 1px solid #1fa8d1;
                 border-radius: 4px;
-                padding: 8px;
+                padding: 6px;
                 color: white;
+                min-height: 24px;
             }
 
             QPushButton {
                 background-color: #0b6f91;
                 border: 1px solid #20b7e5;
                 border-radius: 4px;
-                padding: 9px;
+                padding: 8px;
                 color: white;
                 font-weight: bold;
+                min-height: 24px;
             }
 
             QPushButton:hover {
@@ -578,6 +603,14 @@ class WidebandWindow(QMainWindow):
             QScrollArea {
                 background-color: #03070a;
                 border: none;
+            }
+
+            QSplitter::handle {
+                background-color: #0b2633;
+            }
+
+            QSplitter::handle:vertical {
+                height: 6px;
             }
 
             QScrollBar:horizontal {
@@ -643,13 +676,11 @@ class WidebandWindow(QMainWindow):
                 self.step_size_input.text()
             )
 
-            settle_time_ms = int(
-                self.settle_time_input.value()
-            )
-
             frames_per_capture = int(
                 self.frames_input.value()
             )
+
+            settle_time_ms = 250
 
         except ValueError:
             self.scan_status_label.setText(
@@ -853,7 +884,7 @@ class WidebandWindow(QMainWindow):
 
 
     def display_stitched_image(self, image_path):
-        """Display a stitched image at its natural size."""
+        """Display a stitched image at a fixed display height."""
         image = QPixmap(
             image_path
         )
@@ -864,12 +895,17 @@ class WidebandWindow(QMainWindow):
             )
             return
 
+        scaled_image = image.scaledToHeight(
+            self.stitched_display_height,
+            Qt.SmoothTransformation,
+        )
+
         self.image_label.setPixmap(
-            image
+            scaled_image
         )
 
         self.image_label.resize(
-            image.size()
+            scaled_image.size()
         )
 
 
