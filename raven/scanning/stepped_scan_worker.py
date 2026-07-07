@@ -449,11 +449,8 @@ class SteppedScanWorker(QObject):
         output_path,
     ):
         """Save the stitched spectrogram as a static PNG image."""
-        import matplotlib
-
-        matplotlib.use("Agg")
-
-        import matplotlib.pyplot as plt
+        from matplotlib.backends.backend_agg import FigureCanvasAgg
+        from matplotlib.figure import Figure
 
         minimum_power = np.percentile(
             stitched_spectrogram,
@@ -466,18 +463,22 @@ class SteppedScanWorker(QObject):
         )
 
         figure_width = max(
-            12.0,
-            stitched_spectrogram.shape[1] / 90.0,
+            18.0,
+            stitched_spectrogram.shape[1] / 85.0,
         )
 
-        figure_height = 6.0
+        figure_height = 5.0
 
-        figure = plt.figure(
+        figure = Figure(
             figsize=(
                 figure_width,
                 figure_height,
             ),
             facecolor="#05090d",
+        )
+
+        canvas = FigureCanvasAgg(
+            figure
         )
 
         axis = figure.add_subplot(111)
@@ -516,16 +517,15 @@ class SteppedScanWorker(QObject):
                 "#1fa8d1"
             )
 
-        figure.tight_layout()
-
-        figure.savefig(
-            output_path,
-            dpi=120,
-            facecolor=figure.get_facecolor(),
+        figure.subplots_adjust(
+            left=0.04,
+            right=0.995,
+            top=0.90,
+            bottom=0.16,
         )
 
-        plt.close(
-            figure
+        canvas.print_png(
+            output_path
         )
 
 
@@ -670,5 +670,5 @@ class SteppedScanWorker(QObject):
 
         except Exception as error:
             self.scan_error.emit(
-                str(error)
+                repr(error)
             )
