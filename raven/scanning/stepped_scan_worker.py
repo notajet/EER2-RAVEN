@@ -407,6 +407,8 @@ class SteppedScanWorker(QObject):
         self.save_stitched_image(
             stitched_spectrogram,
             stitched_image_path,
+            stitched_start_mhz,
+            stitched_stop_mhz,
         )
 
         metadata = {
@@ -447,6 +449,8 @@ class SteppedScanWorker(QObject):
         self,
         stitched_spectrogram,
         output_path,
+        start_frequency_mhz,
+        stop_frequency_mhz,
     ):
         """Save the stitched spectrogram as a static PNG image."""
         from matplotlib.backends.backend_agg import FigureCanvasAgg
@@ -462,12 +466,35 @@ class SteppedScanWorker(QObject):
             99,
         )
 
+        ###============================================
+        # Create a display version so very wide scans do not create
+        # an impractically large PNG.
+        max_display_bins = 5000
+        display_spectrogram = stitched_spectrogram
+
+        if stitched_spectrogram.shape[1] > max_display_bins:
+            decimation_factor = int(
+                np.ceil(
+                    stitched_spectrogram.shape[1]
+                    / max_display_bins
+                )
+            )
+
+            display_spectrogram = stitched_spectrogram[
+                :,
+                ::decimation_factor,
+            ]
+
+        else:
+            decimation_factor = 1
+        ###============================================
+
         figure_width = max(
-            18.0,
-            stitched_spectrogram.shape[1] / 85.0,
+            14.0,
+            display_spectrogram.shape[1] / 120.0,
         )
 
-        figure_height = 5.0
+        figure_height = 4.8
 
         figure = Figure(
             figsize=(
@@ -485,12 +512,18 @@ class SteppedScanWorker(QObject):
         axis.set_facecolor("#05090d")
 
         axis.imshow(
-            stitched_spectrogram,
+            display_spectrogram,
             aspect="auto",
             origin="lower",
             cmap="inferno",
             vmin=minimum_power,
             vmax=maximum_power,
+            extent=[
+                start_frequency_mhz,
+                stop_frequency_mhz,
+                0,
+                display_spectrogram.shape[0],
+            ],
         )
 
         axis.set_title(
@@ -499,7 +532,7 @@ class SteppedScanWorker(QObject):
         )
 
         axis.set_xlabel(
-            "Frequency Bin",
+            "Frequency (MHz)",
             color="#fff0f0",
         )
 
@@ -518,7 +551,7 @@ class SteppedScanWorker(QObject):
             )
 
         figure.subplots_adjust(
-            left=0.04,
+            left=0.055,
             right=0.995,
             top=0.90,
             bottom=0.16,

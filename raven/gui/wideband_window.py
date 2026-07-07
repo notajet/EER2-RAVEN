@@ -897,7 +897,7 @@ class WidebandWindow(QMainWindow):
 
         scaled_image = image.scaledToHeight(
             self.stitched_display_height,
-            Qt.SmoothTransformation,
+            Qt.FastTransformation,
         )
 
         self.image_label.setPixmap(
