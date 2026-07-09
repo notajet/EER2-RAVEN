@@ -11,7 +11,6 @@ from PyQt5.QtWidgets import (
     QMainWindow,
     QPushButton,
     QScrollArea,
-    QSpinBox,
     QSplitter,
     QVBoxLayout,
     QWidget,
@@ -45,7 +44,12 @@ class WidebandWindow(QMainWindow):
         )
 
         self.output_directory = None
-        self.stitched_display_height = 360
+
+        # Match the live RF spectrogram history length.
+        self.frames_per_capture = 80
+
+        # Slightly reduced from 360 so the lower panels have more room.
+        self.stitched_display_height = 325
 
         ###============================================
         # Set up the stepped-frequency scan worker
@@ -141,7 +145,7 @@ class WidebandWindow(QMainWindow):
         )
 
         display_frame.setMinimumHeight(
-            390
+            350
         )
 
         display_layout = QVBoxLayout(
@@ -180,14 +184,14 @@ class WidebandWindow(QMainWindow):
         )
 
         self.image_label.setMinimumSize(
-            1600,
+            1500,
             self.stitched_display_height,
         )
 
         self.scroll_area = QScrollArea()
 
         self.scroll_area.setMinimumHeight(
-            350
+            315
         )
 
         self.scroll_area.setWidgetResizable(
@@ -232,7 +236,7 @@ class WidebandWindow(QMainWindow):
         )
 
         bottom_widget.setMinimumHeight(
-            330
+            360
         )
 
         controls_frame = QFrame()
@@ -319,21 +323,16 @@ class WidebandWindow(QMainWindow):
             self.step_size_input
         )
 
-        controls_layout.addWidget(
-            QLabel("Frames Per Capture")
+        self.frames_note_label = QLabel(
+            "Frames per capture: 80"
         )
 
-        self.frames_input = QSpinBox()
-        self.frames_input.setRange(
-            1,
-            1000,
-        )
-        self.frames_input.setValue(
-            40
+        self.frames_note_label.setObjectName(
+            "informationText"
         )
 
         controls_layout.addWidget(
-            self.frames_input
+            self.frames_note_label
         )
 
         self.output_folder_button = QPushButton(
@@ -490,8 +489,8 @@ class WidebandWindow(QMainWindow):
 
         splitter.setSizes(
             [
-                480,
-                360,
+                430,
+                390,
             ]
         )
 
@@ -576,8 +575,7 @@ class WidebandWindow(QMainWindow):
                 padding: 10px;
             }
 
-            QLineEdit,
-            QSpinBox {
+            QLineEdit {
                 background-color: #102431;
                 border: 1px solid #1fa8d1;
                 border-radius: 4px;
@@ -623,17 +621,6 @@ class WidebandWindow(QMainWindow):
                 min-width: 30px;
                 border-radius: 4px;
             }
-
-            QScrollBar:vertical {
-                background-color: #071018;
-                width: 14px;
-            }
-
-            QScrollBar::handle:vertical {
-                background-color: #0b6f91;
-                min-height: 30px;
-                border-radius: 4px;
-            }
             """
         )
 
@@ -676,9 +663,7 @@ class WidebandWindow(QMainWindow):
                 self.step_size_input.text()
             )
 
-            frames_per_capture = int(
-                self.frames_input.value()
-            )
+            frames_per_capture = self.frames_per_capture
 
             settle_time_ms = 250
 
@@ -852,9 +837,11 @@ class WidebandWindow(QMainWindow):
 
         self.results_label.setText(
             "Wideband stitched spectrogram saved.\n\n"
+            "Frames per capture: {}\n\n"
             "Output folder:\n{}\n\n"
             "Image:\n{}\n\n"
             "Array:\n{}".format(
+                self.frames_per_capture,
                 result["output_directory"],
                 stitched_result[
                     "stitched_image_path"

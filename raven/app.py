@@ -221,6 +221,10 @@ class MainWindow(QMainWindow):
         layout.addWidget(
             self.diagnostics_panel
         )
+
+        self.diagnostics_panel.setMinimumHeight(
+            95
+        )
         ###============================================
         ###============================================
         # Set up background Roboflow inference
@@ -275,6 +279,17 @@ class MainWindow(QMainWindow):
                 color: #8fa8b5;
                 font-size: 14px;
                 padding-left: 14px;
+            }
+
+            #diagnosticMetricFrame {
+                background-color: #09141c;
+                border: 1px solid #112b38;
+                border-radius: 3px;
+            }
+
+            #diagnosticText {
+                color: #b7c9d3;
+                font-size: 12px;
             }
 
             #panelFrame {
@@ -341,6 +356,8 @@ class MainWindow(QMainWindow):
                 color: #d9edf5;
             }
             """
+
+            
         )
 
         self.setCentralWidget(widget)
