@@ -15,6 +15,14 @@ class SpectrumWidget(FigureCanvasQTAgg):
            facecolor="#05090d",
            edgecolor="#fff0f0"
         )
+
+        self.figure.subplots_adjust(
+            left=0.12,
+            right=0.98,
+            top=0.90,
+            bottom=0.18,
+        )
+
         super().__init__(self.figure) # Initialize the FigureCanvasQTAgg with the figure
 
         # Set the features of the plot
@@ -48,7 +56,7 @@ class SpectrumWidget(FigureCanvasQTAgg):
         self.detection_labels = []
         ###============================================
 
-        self.figure.tight_layout() # Adjust the layout of the figure to prevent overlap
+        #self.figure.tight_layout() # Adjust the layout of the figure to prevent overlap
 
     def update_spectrum(self, frequency_data, power_data):
         """Update the displayed spectrum values with new frequency and power data."""
