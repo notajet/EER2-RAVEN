@@ -1,0 +1,14 @@
+{
+    "label": "no_antenna",
+    "capture_time": "2026-07-01T15:53:04.748906",
+    "receiver_centre_frequency_mhz": 2426.0,
+    "receiver_sample_rate_msps": 100.0,
+    "start_frequency_mhz": 2376.0,
+    "stop_frequency_mhz": 2475.993896484375,
+    "spectrogram_shape": [
+        256,
+        512
+    ],
+    "image_file": "dataset/no_antenna/images/no_antenna_0000_20260701_155304_565281.png",
+    "array_file": "dataset/no_antenna/arrays/no_antenna_0000_20260701_155304_565281.npy"
+}
