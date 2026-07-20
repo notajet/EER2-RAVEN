@@ -319,15 +319,16 @@ def draw_detections(image, detections):
 
         text_width = max(110, len(label) * 7)
 
-        draw.rectangle(
-            (
-                x1,
-                max(0, y1 - 18),
-                min(output_image.width - 1, x1 + text_width),
-                y1,
-            ),
-            fill=(255, 0, 0),
-        )
+        for offset in range(3):
+            draw.rectangle(
+                (
+                    x1 + offset,
+                    y1 + offset,
+                    x2 - offset,
+                    y2 - offset,
+                ),
+                outline=(255, 0, 0),
+            )
 
         draw.text(
             (x1 + 3, max(0, y1 - 16)),
