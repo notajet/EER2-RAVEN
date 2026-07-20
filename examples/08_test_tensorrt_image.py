@@ -36,8 +36,8 @@ INPUT_SIZE = 640
 
 # Confirm this order against data.yaml.
 CLASS_NAMES = {
-    0: "Wi-Fi Band",
-    1: "Bluetooth",
+    0: "Bluetooth", #Wi-Fi Band
+    1: "Wi-Fi Band", #Bluetooth
 }
 
 
