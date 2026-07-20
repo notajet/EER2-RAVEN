@@ -35,7 +35,7 @@ ENGINE_PATH = os.path.join(
 INPUT_SIZE = 640
 
 # Start with a higher threshold to reduce weak duplicate detections.
-CONFIDENCE_THRESHOLD = 0.50
+CONFIDENCE_THRESHOLD = 0.80
 IOU_THRESHOLD = 0.45
 
 # Confirm this order against the names entry in data.yaml.
