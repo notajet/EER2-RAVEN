@@ -4,3 +4,14 @@ __pycache__/
 *.pyc
 prediction.png
 prediction.json
+
+# Local secrets
+.env
+
+# Generated model files
+models/onnx/*.onnx
+models/tensorrt/*.engine
+models/tensorrt/*.plan
+
+# Generated wideband outputs
+wideband_scans/

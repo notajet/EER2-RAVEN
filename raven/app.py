@@ -121,8 +121,9 @@ class MainWindow(QMainWindow):
             self.sample_rate_input
         )
 
-        self.start_button = QPushButton("Start")
-        self.stop_button = QPushButton("Stop")
+        self.start_button = QPushButton("▶ Start")
+        self.stop_button = QPushButton("■ Stop")
+        self.stop_button.setObjectName("stopButton")
 
         controls_layout.addWidget(
             self.start_button
@@ -221,6 +222,10 @@ class MainWindow(QMainWindow):
         layout.addWidget(
             self.diagnostics_panel
         )
+
+        self.diagnostics_panel.setMinimumHeight(
+            95
+        )
         ###============================================
         ###============================================
         # Set up background Roboflow inference
@@ -275,6 +280,17 @@ class MainWindow(QMainWindow):
                 color: #8fa8b5;
                 font-size: 14px;
                 padding-left: 14px;
+            }
+
+            #diagnosticMetricFrame {
+                background-color: #09141c;
+                border: 1px solid #112b38;
+                border-radius: 3px;
+            }
+
+            #diagnosticText {
+                color: #b7c9d3;
+                font-size: 12px;
             }
 
             #panelFrame {
@@ -340,7 +356,18 @@ class MainWindow(QMainWindow):
             QLabel {
                 color: #d9edf5;
             }
+            
+
+            QPushButton#stopButton {
+                background-color: #7a1d1d;
+                border: 1px solid #ff6868;
+            }
+
+            QPushButton#stopButton:hover {
+                background-color: #992626;
+            }
             """
+            
         )
 
         self.setCentralWidget(widget)
@@ -550,7 +577,6 @@ class MainWindow(QMainWindow):
 
 
 app = QApplication(sys.argv)
-
 window = MainWindow()
 window.show()
 
