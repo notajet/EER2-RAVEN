@@ -11,7 +11,10 @@ from PIL import Image, ImageDraw
 
 
 PROJECT_ROOT = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "..")
+    os.path.join(
+        os.path.dirname(__file__),
+        "..",
+    )
 )
 
 if PROJECT_ROOT not in sys.path:
@@ -30,18 +33,20 @@ ENGINE_PATH = os.path.join(
 )
 
 INPUT_SIZE = 640
-CONFIDENCE_THRESHOLD = 0.25
+
+# Start with a higher threshold to reduce weak duplicate detections.
+CONFIDENCE_THRESHOLD = 0.50
 IOU_THRESHOLD = 0.45
 
-# Replace these if the class order in data.yaml is different.
+# Confirm this order against the names entry in data.yaml.
 CLASS_NAMES = {
-    1: "Bluetooth",
     0: "Wi-Fi Band",
+    1: "Bluetooth",
 }
 
 
 def letterbox_image(image, target_size):
-    """Resize an image while preserving aspect ratio and adding padding."""
+    """Resize while preserving aspect ratio and adding square padding."""
 
     original_width, original_height = image.size
 
@@ -90,7 +95,7 @@ def preprocess_image(image):
 
     image_array /= 255.0
 
-    # HWC RGB -> CHW RGB
+    # Convert HWC RGB into CHW RGB.
     image_array = np.transpose(
         image_array,
         (2, 0, 1),
@@ -125,44 +130,108 @@ def xywh_to_xyxy(boxes):
 def calculate_iou(reference_box, candidate_boxes):
     """Calculate IoU between one box and an array of boxes."""
 
-    x1 = np.maximum(reference_box[0], candidate_boxes[:, 0])
-    y1 = np.maximum(reference_box[1], candidate_boxes[:, 1])
-    x2 = np.minimum(reference_box[2], candidate_boxes[:, 2])
-    y2 = np.minimum(reference_box[3], candidate_boxes[:, 3])
+    if candidate_boxes.shape[0] == 0:
+        return np.empty((0,), dtype=np.float32)
 
-    intersection_width = np.maximum(0.0, x2 - x1)
-    intersection_height = np.maximum(0.0, y2 - y1)
+    x1 = np.maximum(
+        reference_box[0],
+        candidate_boxes[:, 0],
+    )
 
-    intersection = intersection_width * intersection_height
+    y1 = np.maximum(
+        reference_box[1],
+        candidate_boxes[:, 1],
+    )
+
+    x2 = np.minimum(
+        reference_box[2],
+        candidate_boxes[:, 2],
+    )
+
+    y2 = np.minimum(
+        reference_box[3],
+        candidate_boxes[:, 3],
+    )
+
+    intersection_width = np.maximum(
+        0.0,
+        x2 - x1,
+    )
+
+    intersection_height = np.maximum(
+        0.0,
+        y2 - y1,
+    )
+
+    intersection = (
+        intersection_width
+        * intersection_height
+    )
+
+    reference_width = max(
+        0.0,
+        reference_box[2] - reference_box[0],
+    )
+
+    reference_height = max(
+        0.0,
+        reference_box[3] - reference_box[1],
+    )
 
     reference_area = (
-        max(0.0, reference_box[2] - reference_box[0])
-        * max(0.0, reference_box[3] - reference_box[1])
+        reference_width
+        * reference_height
+    )
+
+    candidate_widths = np.maximum(
+        0.0,
+        candidate_boxes[:, 2] - candidate_boxes[:, 0],
+    )
+
+    candidate_heights = np.maximum(
+        0.0,
+        candidate_boxes[:, 3] - candidate_boxes[:, 1],
     )
 
     candidate_areas = (
-        np.maximum(0.0, candidate_boxes[:, 2] - candidate_boxes[:, 0])
-        * np.maximum(0.0, candidate_boxes[:, 3] - candidate_boxes[:, 1])
+        candidate_widths
+        * candidate_heights
     )
 
-    union = reference_area + candidate_areas - intersection
+    union = (
+        reference_area
+        + candidate_areas
+        - intersection
+    )
 
-    return intersection / np.maximum(union, 1e-9)
+    return (
+        intersection
+        / np.maximum(union, 1e-9)
+    )
 
 
-def non_maximum_suppression(boxes, scores, class_ids):
+def non_maximum_suppression(
+    boxes,
+    scores,
+    class_ids,
+):
     """Apply class-aware non-maximum suppression."""
 
     kept_indices = []
 
     for class_id in np.unique(class_ids):
-        class_indices = np.where(class_ids == class_id)[0]
+        class_indices = np.where(
+            class_ids == class_id
+        )[0]
 
         class_scores = scores[class_indices]
-        order = class_indices[np.argsort(class_scores)[::-1]]
+
+        order = class_indices[
+            np.argsort(class_scores)[::-1]
+        ]
 
         while order.size > 0:
-            current_index = order[0]
+            current_index = int(order[0])
             kept_indices.append(current_index)
 
             if order.size == 1:
@@ -179,6 +248,11 @@ def non_maximum_suppression(boxes, scores, class_ids):
                 ious <= IOU_THRESHOLD
             ]
 
+    kept_indices.sort(
+        key=lambda index: scores[index],
+        reverse=True,
+    )
+
     return kept_indices
 
 
@@ -194,19 +268,28 @@ def decode_yolo_output(
 
     predictions = np.squeeze(raw_output)
 
-    print("Squeezed output shape:", predictions.shape)
+    print(
+        "Squeezed output shape:",
+        predictions.shape,
+    )
 
     if predictions.ndim != 2:
         raise RuntimeError(
-            "Expected a two-dimensional YOLO output after squeeze, got {}."
-            .format(predictions.shape)
+            "Expected a two-dimensional YOLO output after squeeze, "
+            "but received {}.".format(
+                predictions.shape
+            )
         )
 
-    # Typical Ultralytics output is (4 + classes, candidate_count).
+    # Ultralytics output normally has shape:
+    # (4 + number_of_classes, candidate_count).
     if predictions.shape[0] < predictions.shape[1]:
         predictions = predictions.T
 
-    print("Candidate matrix shape:", predictions.shape)
+    print(
+        "Candidate matrix shape:",
+        predictions.shape,
+    )
 
     if predictions.shape[1] < 5:
         raise RuntimeError(
@@ -228,7 +311,10 @@ def decode_yolo_output(
         axis=1,
     )
 
-    valid_mask = confidence_scores >= CONFIDENCE_THRESHOLD
+    valid_mask = (
+        confidence_scores
+        >= CONFIDENCE_THRESHOLD
+    )
 
     boxes_xywh = boxes_xywh[valid_mask]
     confidence_scores = confidence_scores[valid_mask]
@@ -237,11 +323,15 @@ def decode_yolo_output(
     if boxes_xywh.shape[0] == 0:
         return []
 
-    boxes = xywh_to_xyxy(boxes_xywh)
+    boxes = xywh_to_xyxy(
+        boxes_xywh
+    )
 
-    # Remove letterbox padding and map back to the original image.
+    # Remove letterbox padding.
     boxes[:, [0, 2]] -= float(pad_x)
     boxes[:, [1, 3]] -= float(pad_y)
+
+    # Map from model coordinates back to the source image.
     boxes /= float(scale)
 
     boxes[:, 0] = np.clip(
@@ -249,21 +339,40 @@ def decode_yolo_output(
         0,
         original_width - 1,
     )
+
     boxes[:, 1] = np.clip(
         boxes[:, 1],
         0,
         original_height - 1,
     )
+
     boxes[:, 2] = np.clip(
         boxes[:, 2],
         0,
         original_width - 1,
     )
+
     boxes[:, 3] = np.clip(
         boxes[:, 3],
         0,
         original_height - 1,
     )
+
+    # Remove invalid or collapsed boxes.
+    box_widths = boxes[:, 2] - boxes[:, 0]
+    box_heights = boxes[:, 3] - boxes[:, 1]
+
+    valid_box_mask = (
+        (box_widths > 1.0)
+        & (box_heights > 1.0)
+    )
+
+    boxes = boxes[valid_box_mask]
+    confidence_scores = confidence_scores[valid_box_mask]
+    class_ids = class_ids[valid_box_mask]
+
+    if boxes.shape[0] == 0:
+        return []
 
     kept_indices = non_maximum_suppression(
         boxes,
@@ -276,13 +385,47 @@ def decode_yolo_output(
     for index in kept_indices:
         detections.append(
             {
-                "class_id": int(class_ids[index]),
-                "confidence": float(confidence_scores[index]),
+                "class_id": int(
+                    class_ids[index]
+                ),
+                "confidence": float(
+                    confidence_scores[index]
+                ),
                 "box": boxes[index].tolist(),
             }
         )
 
     return detections
+
+
+def draw_thick_rectangle(
+    draw,
+    box,
+    colour,
+    thickness,
+):
+    """Draw a thick rectangle without using Pillow's width argument."""
+
+    x1, y1, x2, y2 = box
+
+    for offset in range(thickness):
+        left = x1 + offset
+        top = y1 + offset
+        right = x2 - offset
+        bottom = y2 - offset
+
+        if left >= right or top >= bottom:
+            break
+
+        draw.rectangle(
+            (
+                left,
+                top,
+                right,
+                bottom,
+            ),
+            outline=colour,
+        )
 
 
 def draw_detections(image, detections):
@@ -294,12 +437,34 @@ def draw_detections(image, detections):
     for detection in detections:
         class_id = detection["class_id"]
         confidence = detection["confidence"]
-        box = detection["box"]
 
         x1, y1, x2, y2 = [
             int(round(value))
-            for value in box
+            for value in detection["box"]
         ]
+
+        x1 = max(
+            0,
+            min(x1, output_image.width - 1),
+        )
+
+        y1 = max(
+            0,
+            min(y1, output_image.height - 1),
+        )
+
+        x2 = max(
+            0,
+            min(x2, output_image.width - 1),
+        )
+
+        y2 = max(
+            0,
+            min(y2, output_image.height - 1),
+        )
+
+        if x2 <= x1 or y2 <= y1:
+            continue
 
         class_name = CLASS_NAMES.get(
             class_id,
@@ -311,27 +476,51 @@ def draw_detections(image, detections):
             confidence * 100.0,
         )
 
-        draw.rectangle(
+        box_colour = (255, 0, 0)
+
+        draw_thick_rectangle(
+            draw,
             (x1, y1, x2, y2),
-            outline=(255, 0, 0),
-            width=3,
+            box_colour,
+            3,
         )
 
-        text_width = max(110, len(label) * 7)
+        text_width = max(
+            110,
+            len(label) * 7,
+        )
 
-        for offset in range(3):
-            draw.rectangle(
-                (
-                    x1 + offset,
-                    y1 + offset,
-                    x2 - offset,
-                    y2 - offset,
-                ),
-                outline=(255, 0, 0),
-            )
+        label_left = x1
+        label_top = max(
+            0,
+            y1 - 18,
+        )
+
+        label_right = min(
+            output_image.width - 1,
+            x1 + text_width,
+        )
+
+        label_bottom = min(
+            output_image.height - 1,
+            label_top + 18,
+        )
+
+        draw.rectangle(
+            (
+                label_left,
+                label_top,
+                label_right,
+                label_bottom,
+            ),
+            fill=box_colour,
+        )
 
         draw.text(
-            (x1 + 3, max(0, y1 - 16)),
+            (
+                label_left + 3,
+                label_top + 2,
+            ),
             label,
             fill=(255, 255, 255),
         )
@@ -339,14 +528,53 @@ def draw_detections(image, detections):
     return output_image
 
 
+def print_detections(detections):
+    """Print decoded detections to the terminal."""
+
+    print("")
+    print(
+        "Detections:",
+        len(detections),
+    )
+
+    for detection in detections:
+        class_name = CLASS_NAMES.get(
+            detection["class_id"],
+            "Class {}".format(
+                detection["class_id"]
+            ),
+        )
+
+        rounded_box = [
+            round(value, 1)
+            for value in detection["box"]
+        ]
+
+        print(
+            "{}: {:.1f}% | box={}".format(
+                class_name,
+                detection["confidence"] * 100.0,
+                rounded_box,
+            )
+        )
+
+
 def main():
+    """Run TensorRT inference on one spectrogram image."""
+
     parser = argparse.ArgumentParser(
-        description="Test the RAVEN TensorRT model on one spectrogram."
+        description=(
+            "Test the RAVEN TensorRT model "
+            "on one spectrogram image."
+        )
     )
 
     parser.add_argument(
         "image_path",
-        help="Path to an individual spectrogram PNG or JPG.",
+        help=(
+            "Path to an individual "
+            "spectrogram PNG or JPG."
+        ),
     )
 
     parser.add_argument(
@@ -357,10 +585,21 @@ def main():
 
     arguments = parser.parse_args()
 
-    if not os.path.isfile(arguments.image_path):
+    if not os.path.isfile(
+        arguments.image_path
+    ):
         raise IOError(
             "Image was not found: {}".format(
                 arguments.image_path
+            )
+        )
+
+    if not os.path.isfile(
+        ENGINE_PATH
+    ):
+        raise IOError(
+            "TensorRT engine was not found: {}".format(
+                ENGINE_PATH
             )
         )
 
@@ -371,12 +610,24 @@ def main():
         ENGINE_PATH
     )
 
-    print("Engine input shape:", detector.get_input_shape())
-    print("Engine output shapes:", detector.get_output_shapes())
+    print(
+        "Engine input shape:",
+        detector.get_input_shape(),
+    )
+
+    print(
+        "Engine output shapes:",
+        detector.get_output_shapes(),
+    )
 
     original_image = Image.open(
         arguments.image_path
     ).convert("RGB")
+
+    print(
+        "Source image size:",
+        original_image.size,
+    )
 
     input_tensor, scale, pad_x, pad_y = preprocess_image(
         original_image
@@ -386,7 +637,14 @@ def main():
         input_tensor
     )
 
-    for output_index, output in enumerate(raw_outputs):
+    if len(raw_outputs) == 0:
+        raise RuntimeError(
+            "TensorRT returned no output tensors."
+        )
+
+    for output_index, output in enumerate(
+        raw_outputs
+    ):
         print(
             "Raw output {} shape: {}".format(
                 output_index,
@@ -411,25 +669,9 @@ def main():
         pad_y,
     )
 
-    print("")
-    print("Detections:", len(detections))
-
-    for detection in detections:
-        class_name = CLASS_NAMES.get(
-            detection["class_id"],
-            "Class {}".format(detection["class_id"]),
-        )
-
-        print(
-            "{}: {:.1f}% | box={}".format(
-                class_name,
-                detection["confidence"] * 100.0,
-                [
-                    round(value, 1)
-                    for value in detection["box"]
-                ],
-            )
-        )
+    print_detections(
+        detections
+    )
 
     annotated_image = draw_detections(
         original_image,
