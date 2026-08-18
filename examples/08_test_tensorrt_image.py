@@ -29,7 +29,7 @@ ENGINE_PATH = os.path.join(
     "raven",
     "models",
     "tensorrt",
-    "raven_yolo11s_fp16.engine",
+    "raven_yolo11n_v3_fp16.engine",
 )
 
 INPUT_SIZE = 640
