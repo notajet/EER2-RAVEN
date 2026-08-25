@@ -7,7 +7,7 @@ from PyQt5.QtCore import (
     pyqtSignal,
 )
 
-from inference.tensorrt_worker import TensorRtWorker
+from inference.tensorrt_worker import TensorRTWorker
 
 class InferenceController(QObject):
     """Manage inference timing, reqeusts and the background worker."""
@@ -49,7 +49,7 @@ class InferenceController(QObject):
         ###============================================
         # Set up the background Roboflow worker
         self.inference_thread = QThread()
-        self.inference_worker = TensorRtWorker()
+        self.inference_worker = TensorRTWorker()
 
         self.inference_worker.moveToThread(
             self.inference_thread
