@@ -10,7 +10,7 @@ from PyQt5.QtCore import (
 from inference.tensorrt_worker import TensorRTWorker
 
 class InferenceController(QObject):
-    """Manage inference timing, reqeusts and the background worker."""
+    """Manages inference timing, reqeusts and the background worker."""
 
     # Send spectrogram images to the inference worker thread
     request_inference = pyqtSignal(object)

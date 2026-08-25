@@ -350,7 +350,7 @@ class DiagnosticsPanel(QWidget):
             "tegrastats",
             [
                 "--interval",
-                "1000",
+                "200",
             ],
         )
 

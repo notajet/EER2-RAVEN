@@ -3,6 +3,7 @@
 import os
 
 import numpy as np
+import pycuda.driver as cuda
 from PIL import Image
 from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
@@ -29,16 +30,15 @@ class TensorRTWorker(QObject):
         super().__init__()
 
         self.detector = None
+        self.cuda_context = None
         self.busy = False
 
 
     def create_detector(self):
-        """Load the TensorRT engine when it is first required."""
+        """Create the CUDA context and load the TensorRT engine."""
         if self.detector is not None:
             return
 
-        # Import here so the CUDA context is created inside
-        # the inference worker thread rather than the GUI thread.
         from inference.tensorrt_detector import TensorRTDetector
 
         project_root = os.path.abspath(
@@ -57,9 +57,19 @@ class TensorRTWorker(QObject):
             "raven_yolo11n_v3_fp16.engine",
         )
 
-        self.detector = TensorRTDetector(
-            engine_path
-        )
+        cuda.init()
+
+        self.cuda_context = cuda.Device(
+            0
+        ).make_context()
+
+        try:
+            self.detector = TensorRTDetector(
+                engine_path
+            )
+
+        finally:
+            self.cuda_context.pop()
 
 
     def preprocess(self, image_array):
@@ -291,7 +301,6 @@ class TensorRTWorker(QObject):
         if len(boxes) == 0:
             return []
 
-        # XYWH -> XYXY
         xyxy = np.empty_like(
             boxes
         )
@@ -412,9 +421,15 @@ class TensorRTWorker(QObject):
                 image_array
             )
 
-            outputs = self.detector.infer_raw(
-                input_tensor
-            )
+            self.cuda_context.push()
+
+            try:
+                outputs = self.detector.infer_raw(
+                    input_tensor
+                )
+
+            finally:
+                self.cuda_context.pop()
 
             predictions = self.decode(
                 outputs[0],
@@ -447,5 +462,14 @@ class TensorRTWorker(QObject):
 
         finally:
             self.busy = False
-
             self.inference_finished.emit()
+
+
+    @pyqtSlot()
+    def shutdown(self):
+        """Release TensorRT and CUDA resources."""
+        self.detector = None
+
+        if self.cuda_context is not None:
+            self.cuda_context.detach()
+            self.cuda_context = None
