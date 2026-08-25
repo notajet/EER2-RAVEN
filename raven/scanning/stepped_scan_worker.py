@@ -1,523 +1,1034 @@
-"""Wideband stitched-spectrum analysis window for RAVEN."""
+"""Stepped-frequency scan worker for the RAVEN wideband window."""
 
-from PyQt5.QtCore import Qt, pyqtSignal, QThread
-from PyQt5.QtGui import QPixmap
-from PyQt5.QtWidgets import (
-    QFileDialog,
-    QFrame,
-    QHBoxLayout,
-    QLabel,
-    QLineEdit,
-    QMainWindow,
-    QPushButton,
-    QScrollArea,
-    QSplitter,
-    QVBoxLayout,
-    QWidget,
-)
+import json
+import os
+import time
 
-from scanning.stepped_scan_worker import SteppedScanWorker
+import numpy as np
+
+from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
+
+from radio.receiver import AirReceiver
+from inference.spectrogram_buffer import SpectrogramBuffer
+from inference.tensorrt_worker import TensorRTWorker
 
 
-class WidebandWindow(QMainWindow):
-    """Display controls and outputs for offline wideband analysis."""
+class SteppedScanWorker(QObject):
+    """Run a stepped-frequency scan without blocking the GUI."""
 
-    request_scan = pyqtSignal(object)
+    progress_updated = pyqtSignal(object)
+    scan_finished = pyqtSignal(object)
+    scan_error = pyqtSignal(str)
 
     def __init__(self):
-        """Initialize the wideband analysis window."""
+        """Initialize the stepped-frequency scan worker."""
         super().__init__()
 
-        self.setWindowTitle("RAVEN — Wideband Spectrum Analysis")
-        self.resize(1450, 920)
-        self.setMinimumSize(1100, 760)
+        self.stop_requested = False
+        self.inference_worker = None
 
-        self.output_directory = None
 
-        # Keep this fixed so wideband captures match
-        # the training-style spectrogram history depth.
-        self.frames_per_capture = 256
+    def request_stop(self):
+        """Request that the current scan stops safely."""
+        self.stop_requested = True
 
-        # Reduced more aggressively so the lower panels are not squashed.
-        self.stitched_display_height = 250
 
-        # -------------------------------------------------
-        # Worker thread
-        # -------------------------------------------------
-        self.scan_thread = QThread()
-        self.scan_worker = SteppedScanWorker()
-        self.scan_worker.moveToThread(self.scan_thread)
+    def build_scan_centres(
+        self,
+        start_frequency_mhz,
+        stop_frequency_mhz,
+        sample_rate_msps,
+        step_size_mhz,
+    ):
+        """Return centre frequencies needed to cover the requested scan range."""
+        half_span_mhz = sample_rate_msps / 2.0
 
-        self.request_scan.connect(self.scan_worker.run_scan)
-        self.scan_worker.progress_updated.connect(self.handle_scan_progress)
-        self.scan_worker.scan_finished.connect(self.handle_scan_finished)
-        self.scan_worker.scan_error.connect(self.handle_scan_error)
-
-        self.scan_thread.start()
-
-        # -------------------------------------------------
-        # Main layout
-        # -------------------------------------------------
-        main_widget = QWidget()
-        main_layout = QVBoxLayout(main_widget)
-        main_layout.setContentsMargins(10, 10, 10, 10)
-        main_layout.setSpacing(8)
-
-        # Title
-        title_frame = QFrame()
-        title_frame.setObjectName("titleFrame")
-
-        title_layout = QHBoxLayout(title_frame)
-        title_layout.setContentsMargins(16, 10, 16, 10)
-
-        title_label = QLabel("RAVEN — Wideband Spectrum Analysis")
-        title_label.setObjectName("mainTitle")
-
-        title_layout.addWidget(title_label)
-        title_layout.addStretch()
-
-        main_layout.addWidget(title_frame)
-
-        # -------------------------------------------------
-        # Vertical splitter
-        # Top = stitched view
-        # Bottom = controls + output
-        # -------------------------------------------------
-        vertical_splitter = QSplitter(Qt.Vertical)
-
-        # =================================================
-        # TOP PANEL — stitched spectrogram
-        # =================================================
-        display_frame = QFrame()
-        display_frame.setObjectName("panelFrame")
-
-        display_layout = QVBoxLayout(display_frame)
-        display_layout.setContentsMargins(12, 12, 12, 12)
-        display_layout.setSpacing(8)
-
-        display_heading = QLabel("STITCHED SPECTROGRAM")
-        display_heading.setObjectName("panelHeading")
-        display_layout.addWidget(display_heading)
-
-        self.image_label = QLabel(
-            "The stitched wideband spectrogram will appear here."
+        first_centre_mhz = (
+            start_frequency_mhz
+            + half_span_mhz
         )
-        self.image_label.setObjectName("stitchedImage")
-        self.image_label.setAlignment(Qt.AlignCenter)
-        self.image_label.setMinimumSize(1500, self.stitched_display_height)
 
-        self.scroll_area = QScrollArea()
-        self.scroll_area.setWidgetResizable(False)
-        self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
-        self.scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.scroll_area.setWidget(self.image_label)
-        self.scroll_area.setMinimumHeight(self.stitched_display_height + 35)
-        self.scroll_area.setMaximumHeight(self.stitched_display_height + 55)
+        final_centre_mhz = (
+            stop_frequency_mhz
+            - half_span_mhz
+        )
 
-        display_layout.addWidget(self.scroll_area)
+        if final_centre_mhz < first_centre_mhz:
+            return [
+                (
+                    start_frequency_mhz
+                    + stop_frequency_mhz
+                )
+                / 2.0
+            ]
 
-        vertical_splitter.addWidget(display_frame)
+        centres = []
+        centre_mhz = first_centre_mhz
 
-        # =================================================
-        # BOTTOM PANEL
-        # =================================================
-        bottom_widget = QWidget()
-        bottom_layout = QHBoxLayout(bottom_widget)
-        bottom_layout.setContentsMargins(0, 0, 0, 0)
-        bottom_layout.setSpacing(8)
+        while centre_mhz <= final_centre_mhz:
+            centres.append(
+                centre_mhz
+            )
 
-        # ---------------------------
-        # Left controls
-        # ---------------------------
-        controls_frame = QFrame()
-        controls_frame.setObjectName("panelFrame")
-        controls_frame.setMinimumWidth(360)
-        controls_frame.setMaximumWidth(420)
+            centre_mhz += step_size_mhz
 
-        controls_layout = QVBoxLayout(controls_frame)
-        controls_layout.setContentsMargins(14, 14, 14, 14)
-        controls_layout.setSpacing(5)
+        if centres[-1] < final_centre_mhz:
+            centres.append(
+                final_centre_mhz
+            )
 
-        controls_heading = QLabel("SCAN CONTROLS")
-        controls_heading.setObjectName("panelHeading")
-        controls_layout.addWidget(controls_heading)
+        return centres
 
-        controls_layout.addWidget(QLabel("Start Frequency (MHz)"))
-        self.start_frequency_input = QLineEdit("2400")
-        controls_layout.addWidget(self.start_frequency_input)
 
-        controls_layout.addWidget(QLabel("Stop Frequency (MHz)"))
-        self.stop_frequency_input = QLineEdit("2485")
-        controls_layout.addWidget(self.stop_frequency_input)
+    def capture_one_segment(
+        self,
+        centre_frequency_mhz,
+        sample_rate_msps,
+        frames_per_capture,
+        settle_time_ms,
+    ):
+        """Capture one spectrogram segment at one centre frequency."""
+        receiver = None
 
-        controls_layout.addWidget(QLabel("Sample Rate (MS/s)"))
-        self.sample_rate_input = QLineEdit("100")
-        controls_layout.addWidget(self.sample_rate_input)
+        try:
+            receiver = AirReceiver(
+                centre_frequency=centre_frequency_mhz * 1e6,
+                sample_rate=sample_rate_msps * 1e6,
+            )
 
-        controls_layout.addWidget(QLabel("Step Size (MHz)"))
-        self.step_size_input = QLineEdit("70")
-        controls_layout.addWidget(self.step_size_input)
+            receiver.start()
 
-        self.frames_note_label = QLabel("Frames per capture: 256 (fixed)")
-        self.frames_note_label.setObjectName("informationText")
-        controls_layout.addWidget(self.frames_note_label)
+            if settle_time_ms > 0:
+                time.sleep(
+                    settle_time_ms / 1000.0
+                )
 
-        self.output_folder_button = QPushButton("Choose Output Folder")
-        self.start_scan_button = QPushButton("▶ Start Wideband Scan")
-        self.stop_scan_button = QPushButton("■ Stop")
-        self.stop_scan_button.setObjectName("stopButton")
+            captured_frames = []
+            frequency_data = None
 
-        controls_layout.addWidget(self.output_folder_button)
-        controls_layout.addWidget(self.start_scan_button)
-        controls_layout.addWidget(self.stop_scan_button)
-        controls_layout.addStretch()
+            for frame_number in range(
+                frames_per_capture
+            ):
+                if self.stop_requested:
+                    break
 
-        bottom_layout.addWidget(controls_frame)
+                frequency_data, power_data = (
+                    receiver.get_spectrum()
+                )
 
-        # ---------------------------
-        # Right output
-        # ---------------------------
-        outputs_frame = QFrame()
-        outputs_frame.setObjectName("panelFrame")
+                if (
+                    frequency_data is None
+                    or power_data is None
+                ):
+                    continue
 
-        outputs_layout = QVBoxLayout(outputs_frame)
-        outputs_layout.setContentsMargins(14, 14, 14, 14)
-        outputs_layout.setSpacing(6)
+                captured_frames.append(
+                    power_data.astype(
+                        np.float32
+                    )
+                )
 
-        outputs_heading = QLabel("ANALYSIS OUTPUT")
-        outputs_heading.setObjectName("panelHeading")
-        outputs_layout.addWidget(outputs_heading)
+            if receiver is not None:
+                receiver.stop()
 
-        self.scan_status_label = QLabel("Scan status: Idle")
-        self.coverage_label = QLabel("Frequency coverage: --")
-        self.capture_count_label = QLabel("Images captured: 0")
-        self.detection_count_label = QLabel("Detections: 0")
-        self.current_frequency_label = QLabel("Current centre frequency: --")
+            if len(captured_frames) == 0:
+                return None
 
-        output_labels = [
-            self.scan_status_label,
-            self.coverage_label,
-            self.capture_count_label,
-            self.detection_count_label,
-            self.current_frequency_label,
+            spectrogram = np.vstack(
+                captured_frames
+            )
+
+            return {
+                "centre_frequency_mhz":
+                    centre_frequency_mhz,
+                "sample_rate_msps":
+                    sample_rate_msps,
+                "frequency_data":
+                    frequency_data.astype(
+                        np.float32
+                    ),
+                "spectrogram":
+                    spectrogram,
+            }
+
+        except Exception as error:
+            if receiver is not None:
+                receiver.stop()
+
+            raise error
+
+
+    def analyse_segment(self, segment):
+        """Run local TensorRT inference on one captured segment."""
+        if self.inference_worker is None:
+            self.inference_worker = TensorRTWorker()
+
+        # Build the AI input through the same SpectrogramBuffer
+        # pathway used by the normal continuous scan.
+        spectrogram_buffer = SpectrogramBuffer(
+            history_size=80,
+            frequency_bins=128,
+        )
+
+        for power_frame in segment[
+            "spectrogram"
+        ]:
+            spectrogram_buffer.create_frame(
+                power_frame
+            )
+
+        model_image = (
+            spectrogram_buffer.get_model_image()
+        )
+
+        if model_image is None:
+            return []
+
+        predictions = (
+            self.inference_worker.infer_image(
+                model_image
+            )
+        )
+
+        start_frequency_mhz = float(
+            segment[
+                "frequency_data"
+            ].min()
+        )
+
+        stop_frequency_mhz = float(
+            segment[
+                "frequency_data"
+            ].max()
+        )
+
+        frequency_span_mhz = (
+            stop_frequency_mhz
+            - start_frequency_mhz
+        )
+
+        image_width = model_image.shape[1]
+
+        detections = []
+
+        for prediction in predictions:
+            centre_frequency_mhz = (
+                start_frequency_mhz
+                + (
+                    prediction["x"]
+                    / float(image_width)
+                )
+                * frequency_span_mhz
+            )
+
+            bandwidth_mhz = (
+                prediction["width"]
+                / float(image_width)
+            ) * frequency_span_mhz
+
+            detections.append(
+                {
+                    "class":
+                        prediction["class"],
+                    "confidence":
+                        prediction["confidence"],
+                    "centre_frequency_mhz":
+                        centre_frequency_mhz,
+                    "bandwidth_mhz":
+                        bandwidth_mhz,
+                    "segment_centre_mhz":
+                        segment[
+                            "centre_frequency_mhz"
+                        ],
+                }
+            )
+
+        return detections
+
+
+    def save_segment(
+        self,
+        segment,
+        output_directory,
+        segment_index,
+    ):
+        """Save one captured scan segment as NPY and JSON metadata."""
+        centre_frequency_mhz = segment[
+            "centre_frequency_mhz"
         ]
 
-        for label in output_labels:
-            label.setObjectName("informationText")
-            outputs_layout.addWidget(label)
-
-        self.results_label = QLabel("Whole-band AI results will appear here.")
-        self.results_label.setObjectName("resultsArea")
-        self.results_label.setWordWrap(True)
-        self.results_label.setAlignment(Qt.AlignTop | Qt.AlignLeft)
-        outputs_layout.addWidget(self.results_label, 1)
-
-        export_layout = QHBoxLayout()
-
-        self.export_json_button = QPushButton("Export JSON")
-        self.export_csv_button = QPushButton("Export CSV")
-        self.save_image_button = QPushButton("Save Image")
-
-        export_layout.addWidget(self.export_json_button)
-        export_layout.addWidget(self.export_csv_button)
-        export_layout.addWidget(self.save_image_button)
-
-        outputs_layout.addLayout(export_layout)
-
-        bottom_layout.addWidget(outputs_frame, 1)
-
-        vertical_splitter.addWidget(bottom_widget)
-
-        # Give the bottom more height than the top
-        vertical_splitter.setSizes([300, 520])
-
-        main_layout.addWidget(vertical_splitter, 1)
-
-        self.output_folder_button.clicked.connect(self.choose_output_folder)
-        self.start_scan_button.clicked.connect(self.start_wideband_scan)
-        self.stop_scan_button.clicked.connect(self.stop_wideband_scan)
-
-        self.setCentralWidget(main_widget)
-
-        self.setStyleSheet(
-            """
-            QMainWindow {
-                background-color: #05090d;
-            }
-
-            QWidget {
-                background-color: #05090d;
-                color: white;
-                font-size: 14px;
-            }
-
-            #titleFrame {
-                background-color: #091721;
-                border: 1px solid #17445a;
-                border-radius: 4px;
-            }
-
-            #mainTitle {
-                color: #d9edf5;
-                font-size: 22px;
-                font-weight: bold;
-            }
-
-            #panelFrame {
-                background-color: #071018;
-                border: 1px solid #17445a;
-                border-radius: 5px;
-            }
-
-            #panelHeading {
-                color: #20b7e5;
-                font-size: 15px;
-                font-weight: bold;
-                padding: 3px;
-            }
-
-            #stitchedImage {
-                background-color: #03070a;
-                color: #718896;
-                border: 1px solid #112b38;
-                padding: 10px;
-            }
-
-            #informationText {
-                color: #b7c9d3;
-                background-color: #09141c;
-                border: 1px solid #112b38;
-                border-radius: 3px;
-                padding: 8px;
-            }
-
-            #resultsArea {
-                color: #9eb3bf;
-                background-color: #050b10;
-                border: 1px solid #112b38;
-                padding: 10px;
-            }
-
-            QLineEdit {
-                background-color: #102431;
-                border: 1px solid #1fa8d1;
-                border-radius: 4px;
-                padding: 6px;
-                color: white;
-                min-height: 24px;
-            }
-
-            QPushButton {
-                background-color: #0b6f91;
-                border: 1px solid #20b7e5;
-                border-radius: 4px;
-                padding: 8px;
-                color: white;
-                font-weight: bold;
-                min-height: 24px;
-            }
-
-            QPushButton:hover {
-                background-color: #108cb5;
-            }
-
-            QPushButton#stopButton {
-                background-color: #7a1d1d;
-                border: 1px solid #ff6868;
-            }
-
-            QPushButton#stopButton:hover {
-                background-color: #992626;
-            }
-
-            QScrollArea {
-                background-color: #03070a;
-                border: none;
-            }
-
-            QSplitter::handle {
-                background-color: #0b2633;
-            }
-
-            QSplitter::handle:vertical {
-                height: 6px;
-            }
-
-            QScrollBar:horizontal {
-                background-color: #071018;
-                height: 14px;
-            }
-
-            QScrollBar::handle:horizontal {
-                background-color: #0b6f91;
-                min-width: 30px;
-                border-radius: 4px;
-            }
-            """
+        base_name = (
+            "segment_{:03d}_{:.1f}MHz"
+        ).format(
+            segment_index,
+            centre_frequency_mhz,
         )
 
-    def choose_output_folder(self):
-        """Choose where wideband scan files will be saved."""
-        selected_directory = QFileDialog.getExistingDirectory(
-            self,
-            "Choose Wideband Scan Output Folder",
+        array_path = os.path.join(
+            output_directory,
+            base_name + ".npy",
         )
 
-        if selected_directory:
-            self.output_directory = selected_directory
-            self.output_folder_button.setText("Output Folder Selected")
-            self.scan_status_label.setText("Scan status: Output folder selected")
+        metadata_path = os.path.join(
+            output_directory,
+            base_name + ".json",
+        )
 
-    def start_wideband_scan(self):
-        """Start the stepped-frequency wideband scan."""
-        try:
-            start_frequency_mhz = float(self.start_frequency_input.text())
-            stop_frequency_mhz = float(self.stop_frequency_input.text())
-            sample_rate_msps = float(self.sample_rate_input.text())
-            step_size_mhz = float(self.step_size_input.text())
+        np.save(
+            array_path,
+            segment["spectrogram"],
+        )
 
-            frames_per_capture = self.frames_per_capture
-            settle_time_ms = 250
-
-        except ValueError:
-            self.scan_status_label.setText("Scan status: Invalid scan settings")
-            return
-
-        if stop_frequency_mhz <= start_frequency_mhz:
-            self.scan_status_label.setText(
-                "Scan status: Stop frequency must be higher than start frequency"
-            )
-            return
-
-        if sample_rate_msps <= 0:
-            self.scan_status_label.setText("Scan status: Sample rate must be positive")
-            return
-
-        if step_size_mhz <= 0:
-            self.scan_status_label.setText("Scan status: Step size must be positive")
-            return
-
-        settings = {
-            "start_frequency_mhz": start_frequency_mhz,
-            "stop_frequency_mhz": stop_frequency_mhz,
-            "sample_rate_msps": sample_rate_msps,
-            "step_size_mhz": step_size_mhz,
-            "settle_time_ms": settle_time_ms,
-            "frames_per_capture": frames_per_capture,
-            "output_directory": self.output_directory,
+        metadata = {
+            "segment_index":
+                segment_index,
+            "centre_frequency_mhz":
+                centre_frequency_mhz,
+            "sample_rate_msps":
+                segment["sample_rate_msps"],
+            "start_frequency_mhz":
+                float(
+                    segment[
+                        "frequency_data"
+                    ].min()
+                ),
+            "stop_frequency_mhz":
+                float(
+                    segment[
+                        "frequency_data"
+                    ].max()
+                ),
+            "frames":
+                int(
+                    segment[
+                        "spectrogram"
+                    ].shape[0]
+                ),
+            "frequency_bins":
+                int(
+                    segment[
+                        "spectrogram"
+                    ].shape[1]
+                ),
+            "array_path":
+                array_path,
         }
 
-        self.scan_status_label.setText("Scan status: Starting")
-        self.coverage_label.setText(
-            "Frequency coverage: {:.1f}–{:.1f} MHz".format(
+        with open(
+            metadata_path,
+            "w",
+        ) as metadata_file:
+            json.dump(
+                metadata,
+                metadata_file,
+                indent=4,
+            )
+
+        return {
+            "array_path":
+                array_path,
+            "metadata_path":
+                metadata_path,
+            "metadata":
+                metadata,
+        }
+
+
+    def stitch_segments(
+        self,
+        segments,
+        output_directory,
+        edge_trim_fraction=0.10,
+    ):
+        """Stitch captured spectrogram segments into one wideband image."""
+        if len(segments) == 0:
+            raise RuntimeError(
+                "No segments were captured."
+            )
+
+        trimmed_segments = []
+        frequency_spacing_values = []
+
+        for segment in segments:
+            spectrogram = segment[
+                "spectrogram"
+            ]
+
+            frequency_data = segment[
+                "frequency_data"
+            ]
+
+            bin_count = spectrogram.shape[1]
+
+            trim_bins = int(
+                bin_count
+                * edge_trim_fraction
+            )
+
+            if trim_bins <= 0:
+                left_bin = 0
+                right_bin = bin_count
+
+            else:
+                left_bin = trim_bins
+                right_bin = (
+                    bin_count
+                    - trim_bins
+                )
+
+            trimmed_spectrogram = (
+                spectrogram[
+                    :,
+                    left_bin:right_bin,
+                ]
+            )
+
+            trimmed_frequency_data = (
+                frequency_data[
+                    left_bin:right_bin
+                ]
+            )
+
+            trimmed_segments.append(
+                {
+                    "spectrogram":
+                        trimmed_spectrogram,
+                    "frequency_data":
+                        trimmed_frequency_data,
+                }
+            )
+
+            if len(
+                trimmed_frequency_data
+            ) > 1:
+                frequency_spacing_values.append(
+                    float(
+                        np.median(
+                            np.diff(
+                                trimmed_frequency_data
+                            )
+                        )
+                    )
+                )
+
+        if len(
+            frequency_spacing_values
+        ) == 0:
+            raise RuntimeError(
+                "Could not calculate frequency spacing."
+            )
+
+        frequency_spacing_mhz = float(
+            np.median(
+                frequency_spacing_values
+            )
+        )
+
+        stitched_start_mhz = min(
+            float(
+                segment[
+                    "frequency_data"
+                ].min()
+            )
+            for segment in trimmed_segments
+        )
+
+        stitched_stop_mhz = max(
+            float(
+                segment[
+                    "frequency_data"
+                ].max()
+            )
+            for segment in trimmed_segments
+        )
+
+        stitched_frequency_axis = np.arange(
+            stitched_start_mhz,
+            stitched_stop_mhz
+            + frequency_spacing_mhz,
+            frequency_spacing_mhz,
+        )
+
+        frame_count = max(
+            segment[
+                "spectrogram"
+            ].shape[0]
+            for segment in trimmed_segments
+        )
+
+        stitched_sum = np.zeros(
+            (
+                frame_count,
+                len(
+                    stitched_frequency_axis
+                ),
+            ),
+            dtype=np.float32,
+        )
+
+        stitched_count = np.zeros(
+            (
+                frame_count,
+                len(
+                    stitched_frequency_axis
+                ),
+            ),
+            dtype=np.float32,
+        )
+
+        for segment in trimmed_segments:
+            spectrogram = segment[
+                "spectrogram"
+            ]
+
+            frequency_data = segment[
+                "frequency_data"
+            ]
+
+            for (
+                local_bin,
+                frequency_mhz,
+            ) in enumerate(
+                frequency_data
+            ):
+                global_bin = int(
+                    round(
+                        (
+                            float(
+                                frequency_mhz
+                            )
+                            - stitched_start_mhz
+                        )
+                        / frequency_spacing_mhz
+                    )
+                )
+
+                if global_bin < 0:
+                    continue
+
+                if (
+                    global_bin
+                    >= len(
+                        stitched_frequency_axis
+                    )
+                ):
+                    continue
+
+                frame_limit = (
+                    spectrogram.shape[0]
+                )
+
+                stitched_sum[
+                    :frame_limit,
+                    global_bin,
+                ] += spectrogram[
+                    :frame_limit,
+                    local_bin,
+                ]
+
+                stitched_count[
+                    :frame_limit,
+                    global_bin,
+                ] += 1.0
+
+        valid_bins = (
+            stitched_count > 0
+        )
+
+        stitched_spectrogram = (
+            np.zeros_like(
+                stitched_sum
+            )
+        )
+
+        stitched_spectrogram[
+            valid_bins
+        ] = (
+            stitched_sum[
+                valid_bins
+            ]
+            / stitched_count[
+                valid_bins
+            ]
+        )
+
+        if np.any(
+            valid_bins
+        ):
+            fill_value = np.percentile(
+                stitched_spectrogram[
+                    valid_bins
+                ],
+                5,
+            )
+
+        else:
+            fill_value = -150.0
+
+        stitched_spectrogram[
+            ~valid_bins
+        ] = fill_value
+
+        stitched_array_path = os.path.join(
+            output_directory,
+            "stitched_spectrogram.npy",
+        )
+
+        stitched_image_path = os.path.join(
+            output_directory,
+            "stitched_spectrogram.png",
+        )
+
+        stitched_metadata_path = os.path.join(
+            output_directory,
+            "stitched_metadata.json",
+        )
+
+        np.save(
+            stitched_array_path,
+            stitched_spectrogram,
+        )
+
+        self.save_stitched_image(
+            stitched_spectrogram,
+            stitched_image_path,
+            stitched_start_mhz,
+            stitched_stop_mhz,
+        )
+
+        metadata = {
+            "stitched_start_frequency_mhz":
+                stitched_start_mhz,
+            "stitched_stop_frequency_mhz":
+                stitched_stop_mhz,
+            "frequency_spacing_mhz":
+                frequency_spacing_mhz,
+            "frame_count":
+                int(
+                    stitched_spectrogram.shape[
+                        0
+                    ]
+                ),
+            "frequency_bins":
+                int(
+                    stitched_spectrogram.shape[
+                        1
+                    ]
+                ),
+            "edge_trim_fraction":
+                edge_trim_fraction,
+            "array_path":
+                stitched_array_path,
+            "image_path":
+                stitched_image_path,
+        }
+
+        with open(
+            stitched_metadata_path,
+            "w",
+        ) as metadata_file:
+            json.dump(
+                metadata,
+                metadata_file,
+                indent=4,
+            )
+
+        return {
+            "stitched_array_path":
+                stitched_array_path,
+            "stitched_image_path":
+                stitched_image_path,
+            "stitched_metadata_path":
+                stitched_metadata_path,
+            "metadata":
+                metadata,
+        }
+
+
+    def save_stitched_image(
+        self,
+        stitched_spectrogram,
+        output_path,
+        start_frequency_mhz,
+        stop_frequency_mhz,
+    ):
+        """Save the stitched spectrogram as a static PNG image."""
+        from matplotlib.backends.backend_agg import (
+            FigureCanvasAgg
+        )
+
+        from matplotlib.figure import Figure
+
+        minimum_power = np.percentile(
+            stitched_spectrogram,
+            5,
+        )
+
+        maximum_power = np.percentile(
+            stitched_spectrogram,
+            99,
+        )
+
+        ###============================================
+        # Create a display version so very wide scans do not create
+        # an impractically large PNG.
+        max_display_bins = 5000
+        display_spectrogram = (
+            stitched_spectrogram
+        )
+
+        if (
+            stitched_spectrogram.shape[1]
+            > max_display_bins
+        ):
+            decimation_factor = int(
+                np.ceil(
+                    stitched_spectrogram.shape[
+                        1
+                    ]
+                    / max_display_bins
+                )
+            )
+
+            display_spectrogram = (
+                stitched_spectrogram[
+                    :,
+                    ::decimation_factor,
+                ]
+            )
+
+        else:
+            decimation_factor = 1
+        ###============================================
+
+        figure_width = max(
+            14.0,
+            display_spectrogram.shape[
+                1
+            ] / 120.0,
+        )
+
+        figure_height = 4.8
+
+        figure = Figure(
+            figsize=(
+                figure_width,
+                figure_height,
+            ),
+            facecolor="#05090d",
+        )
+
+        canvas = FigureCanvasAgg(
+            figure
+        )
+
+        axis = figure.add_subplot(
+            111
+        )
+
+        axis.set_facecolor(
+            "#05090d"
+        )
+
+        axis.imshow(
+            display_spectrogram,
+            aspect="auto",
+            origin="lower",
+            cmap="inferno",
+            vmin=minimum_power,
+            vmax=maximum_power,
+            extent=[
                 start_frequency_mhz,
                 stop_frequency_mhz,
+                0,
+                display_spectrogram.shape[
+                    0
+                ],
+            ],
+        )
+
+        axis.set_title(
+            "Stitched Wideband Spectrogram",
+            color="#20b7e5",
+        )
+
+        axis.set_xlabel(
+            "Frequency (MHz)",
+            color="#fff0f0",
+        )
+
+        axis.set_ylabel(
+            "Frames",
+            color="#fff0f0",
+        )
+
+        axis.tick_params(
+            colors="#fff0f0"
+        )
+
+        for spine in (
+            axis.spines.values()
+        ):
+            spine.set_edgecolor(
+                "#1fa8d1"
             )
+
+        figure.subplots_adjust(
+            left=0.055,
+            right=0.995,
+            top=0.90,
+            bottom=0.16,
         )
-        self.capture_count_label.setText("Images captured: 0")
-        self.detection_count_label.setText("Detections: 0")
-        self.current_frequency_label.setText("Current centre frequency: --")
-        self.results_label.setText("Wideband scan running...")
-        self.start_scan_button.setEnabled(False)
 
-        self.request_scan.emit(settings)
+        canvas.print_png(
+            output_path
+        )
 
-    def stop_wideband_scan(self):
-        """Request the stepped-frequency scan to stop."""
-        self.scan_worker.request_stop()
-        self.scan_status_label.setText("Scan status: Stop requested")
 
-    def handle_scan_progress(self, progress):
-        """Update the wideband window while a scan is running."""
-        self.scan_status_label.setText(
-            "Scan status: Capturing segment {} of {}".format(
-                progress["segment_index"],
-                progress["segment_count"],
+    @pyqtSlot(object)
+    def run_scan(self, settings):
+        """Run the complete stepped-frequency scan."""
+        self.stop_requested = False
+
+        try:
+            output_directory = settings[
+                "output_directory"
+            ]
+
+            if not output_directory:
+                output_directory = os.path.join(
+                    os.getcwd(),
+                    "wideband_scans",
+                    time.strftime(
+                        "%Y%m%d_%H%M%S"
+                    ),
+                )
+
+            if not os.path.exists(
+                output_directory
+            ):
+                os.makedirs(
+                    output_directory
+                )
+
+            start_frequency_mhz = float(
+                settings[
+                    "start_frequency_mhz"
+                ]
             )
-        )
 
-        self.current_frequency_label.setText(
-            "Current centre frequency: {:.1f} MHz".format(
-                progress["centre_frequency_mhz"]
+            stop_frequency_mhz = float(
+                settings[
+                    "stop_frequency_mhz"
+                ]
             )
-        )
 
-        self.capture_count_label.setText(
-            "Images captured: {}".format(progress["captured_count"])
-        )
-
-    def handle_scan_finished(self, result):
-        """Display the final wideband scan result."""
-        self.start_scan_button.setEnabled(True)
-
-        if result["status"] == "stopped":
-            self.scan_status_label.setText("Scan status: Stopped")
-            self.results_label.setText(
-                "Scan stopped. Output folder:\n{}".format(result["output_directory"])
+            sample_rate_msps = float(
+                settings[
+                    "sample_rate_msps"
+                ]
             )
-            return
 
-        stitched_result = result["stitched_result"]
-        stitched_image_path = stitched_result["stitched_image_path"]
-
-        self.display_stitched_image(stitched_image_path)
-
-        self.scan_status_label.setText("Scan status: Complete")
-        self.capture_count_label.setText(
-            "Images captured: {}".format(result["captured_count"])
-        )
-
-        metadata = stitched_result["metadata"]
-
-        self.coverage_label.setText(
-            "Frequency coverage: {:.1f}–{:.1f} MHz".format(
-                metadata["stitched_start_frequency_mhz"],
-                metadata["stitched_stop_frequency_mhz"],
+            step_size_mhz = float(
+                settings[
+                    "step_size_mhz"
+                ]
             )
-        )
 
-        self.current_frequency_label.setText("Current centre frequency: Complete")
-
-        self.results_label.setText(
-            "Wideband stitched spectrogram saved.\n\n"
-            "Frames per capture: {}\n\n"
-            "Output folder:\n{}\n\n"
-            "Image:\n{}\n\n"
-            "Array:\n{}".format(
-                self.frames_per_capture,
-                result["output_directory"],
-                stitched_result["stitched_image_path"],
-                stitched_result["stitched_array_path"],
+            settle_time_ms = int(
+                settings[
+                    "settle_time_ms"
+                ]
             )
-        )
 
-    def handle_scan_error(self, error):
-        """Display a wideband scan error."""
-        self.start_scan_button.setEnabled(True)
-        self.scan_status_label.setText("Scan status: Error")
-        self.results_label.setText("Wideband scan error:\n{}".format(error))
-
-    def display_stitched_image(self, image_path):
-        """Display a stitched image at a fixed display height."""
-        image = QPixmap(image_path)
-
-        if image.isNull():
-            self.scan_status_label.setText(
-                "Scan status: Could not load stitched image"
+            frames_per_capture = int(
+                settings[
+                    "frames_per_capture"
+                ]
             )
-            return
 
-        scaled_image = image.scaledToHeight(
-            self.stitched_display_height,
-            Qt.FastTransformation,
-        )
+            centres = self.build_scan_centres(
+                start_frequency_mhz=
+                    start_frequency_mhz,
+                stop_frequency_mhz=
+                    stop_frequency_mhz,
+                sample_rate_msps=
+                    sample_rate_msps,
+                step_size_mhz=
+                    step_size_mhz,
+            )
 
-        self.image_label.setPixmap(scaled_image)
-        self.image_label.resize(scaled_image.size())
+            captured_segments = []
+            saved_segments = []
+            wideband_detections = []
 
-    def closeEvent(self, event):
-        """Stop the scan worker thread when closing the wideband window."""
-        self.scan_worker.request_stop()
-        self.scan_thread.quit()
-        self.scan_thread.wait(3000)
-        event.accept()
+            for (
+                segment_index,
+                centre_frequency_mhz,
+            ) in enumerate(
+                centres
+            ):
+                if self.stop_requested:
+                    break
+
+                self.progress_updated.emit(
+                    {
+                        "status":
+                            "capturing",
+                        "segment_index":
+                            segment_index + 1,
+                        "segment_count":
+                            len(centres),
+                        "centre_frequency_mhz":
+                            centre_frequency_mhz,
+                        "captured_count":
+                            len(
+                                captured_segments
+                            ),
+                        "detection_count":
+                            len(
+                                wideband_detections
+                            ),
+                        "output_directory":
+                            output_directory,
+                    }
+                )
+
+                segment = (
+                    self.capture_one_segment(
+                        centre_frequency_mhz=
+                            centre_frequency_mhz,
+                        sample_rate_msps=
+                            sample_rate_msps,
+                        frames_per_capture=
+                            frames_per_capture,
+                        settle_time_ms=
+                            settle_time_ms,
+                    )
+                )
+
+                if segment is None:
+                    continue
+
+                segment_detections = (
+                    self.analyse_segment(
+                        segment
+                    )
+                )
+
+                wideband_detections.extend(
+                    segment_detections
+                )
+
+                saved_segment = (
+                    self.save_segment(
+                        segment=segment,
+                        output_directory=
+                            output_directory,
+                        segment_index=
+                            segment_index,
+                    )
+                )
+
+                captured_segments.append(
+                    segment
+                )
+
+                saved_segments.append(
+                    saved_segment
+                )
+
+                self.progress_updated.emit(
+                    {
+                        "status":
+                            "capturing",
+                        "segment_index":
+                            segment_index + 1,
+                        "segment_count":
+                            len(centres),
+                        "centre_frequency_mhz":
+                            centre_frequency_mhz,
+                        "captured_count":
+                            len(
+                                captured_segments
+                            ),
+                        "detection_count":
+                            len(
+                                wideband_detections
+                            ),
+                        "output_directory":
+                            output_directory,
+                    }
+                )
+
+            if self.stop_requested:
+                self.scan_finished.emit(
+                    {
+                        "status":
+                            "stopped",
+                        "captured_count":
+                            len(
+                                captured_segments
+                            ),
+                        "detection_count":
+                            len(
+                                wideband_detections
+                            ),
+                        "detections":
+                            wideband_detections,
+                        "output_directory":
+                            output_directory,
+                    }
+                )
+
+                return
+
+            stitched_result = (
+                self.stitch_segments(
+                    segments=
+                        captured_segments,
+                    output_directory=
+                        output_directory,
+                    edge_trim_fraction=0.10,
+                )
+            )
+
+            result = {
+                "status":
+                    "complete",
+                "captured_count":
+                    len(
+                        captured_segments
+                    ),
+                "segment_count":
+                    len(centres),
+                "detection_count":
+                    len(
+                        wideband_detections
+                    ),
+                "detections":
+                    wideband_detections,
+                "output_directory":
+                    output_directory,
+                "saved_segments":
+                    saved_segments,
+                "stitched_result":
+                    stitched_result,
+            }
+
+            self.scan_finished.emit(
+                result
+            )
+
+        except Exception as error:
+            self.scan_error.emit(
+                repr(error)
+            )
+
+        finally:
+            if (
+                self.inference_worker
+                is not None
+            ):
+                self.inference_worker.shutdown()
+                self.inference_worker = None
