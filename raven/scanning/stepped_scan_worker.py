@@ -166,7 +166,7 @@ class SteppedScanWorker(QObject):
         # Build the AI input through the same SpectrogramBuffer
         # pathway used by the normal continuous scan.
         spectrogram_buffer = SpectrogramBuffer(
-            history_size=80,
+            history_size=256,
             frequency_bins=128,
         )
 
