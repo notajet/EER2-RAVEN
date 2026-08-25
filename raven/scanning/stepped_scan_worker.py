@@ -163,10 +163,22 @@ class SteppedScanWorker(QObject):
         if self.inference_worker is None:
             self.inference_worker = TensorRTWorker()
 
-        model_image = (
-            SpectrogramBuffer.spectrogram_to_image(
-                segment["spectrogram"]
+        # Build the AI input through the same SpectrogramBuffer
+        # pathway used by the normal continuous scan.
+        spectrogram_buffer = SpectrogramBuffer(
+            history_size=80,
+            frequency_bins=128,
+        )
+
+        for power_frame in segment[
+            "spectrogram"
+        ]:
+            spectrogram_buffer.create_frame(
+                power_frame
             )
+
+        model_image = (
+            spectrogram_buffer.get_model_image()
         )
 
         if model_image is None:
@@ -179,11 +191,15 @@ class SteppedScanWorker(QObject):
         )
 
         start_frequency_mhz = float(
-            segment["frequency_data"].min()
+            segment[
+                "frequency_data"
+            ].min()
         )
 
         stop_frequency_mhz = float(
-            segment["frequency_data"].max()
+            segment[
+                "frequency_data"
+            ].max()
         )
 
         frequency_span_mhz = (
@@ -342,9 +358,7 @@ class SteppedScanWorker(QObject):
                 "frequency_data"
             ]
 
-            bin_count = spectrogram.shape[
-                1
-            ]
+            bin_count = spectrogram.shape[1]
 
             trim_bins = int(
                 bin_count
@@ -384,12 +398,9 @@ class SteppedScanWorker(QObject):
                 }
             )
 
-            if (
-                len(
-                    trimmed_frequency_data
-                )
-                > 1
-            ):
+            if len(
+                trimmed_frequency_data
+            ) > 1:
                 frequency_spacing_values.append(
                     float(
                         np.median(
@@ -568,11 +579,9 @@ class SteppedScanWorker(QObject):
             "stitched_spectrogram.png",
         )
 
-        stitched_metadata_path = (
-            os.path.join(
-                output_directory,
-                "stitched_metadata.json",
-            )
+        stitched_metadata_path = os.path.join(
+            output_directory,
+            "stitched_metadata.json",
         )
 
         np.save(
@@ -648,9 +657,7 @@ class SteppedScanWorker(QObject):
             FigureCanvasAgg
         )
 
-        from matplotlib.figure import (
-            Figure
-        )
+        from matplotlib.figure import Figure
 
         minimum_power = np.percentile(
             stitched_spectrogram,
