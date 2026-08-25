@@ -88,11 +88,15 @@ class TensorRTWorker(QObject):
         )
 
         resized_width = int(
-            round(original_width * scale)
+            round(
+                original_width * scale
+            )
         )
 
         resized_height = int(
-            round(original_height * scale)
+            round(
+                original_height * scale
+            )
         )
 
         resized = image.resize(
@@ -154,7 +158,9 @@ class TensorRTWorker(QObject):
         )
 
         return (
-            np.ascontiguousarray(tensor),
+            np.ascontiguousarray(
+                tensor
+            ),
             scale,
             pad_x,
             pad_y,
@@ -396,6 +402,39 @@ class TensorRTWorker(QObject):
         return results
 
 
+    def infer_image(self, image_array):
+        """Run TensorRT inference and return predictions."""
+        self.create_detector()
+
+        (
+            input_tensor,
+            scale,
+            pad_x,
+            pad_y,
+        ) = self.preprocess(
+            image_array
+        )
+
+        self.cuda_context.push()
+
+        try:
+            outputs = self.detector.infer_raw(
+                input_tensor
+            )
+
+        finally:
+            self.cuda_context.pop()
+
+        return self.decode(
+            outputs[0],
+            image_array.shape[1],
+            image_array.shape[0],
+            scale,
+            pad_x,
+            pad_y,
+        )
+
+
     @pyqtSlot(object)
     def run_inference(self, request):
         """Run local TensorRT inference on one spectrogram image."""
@@ -406,38 +445,12 @@ class TensorRTWorker(QObject):
         self.inference_started.emit()
 
         try:
-            self.create_detector()
-
             image_array = request[
                 "image"
             ]
 
-            (
-                input_tensor,
-                scale,
-                pad_x,
-                pad_y,
-            ) = self.preprocess(
+            predictions = self.infer_image(
                 image_array
-            )
-
-            self.cuda_context.push()
-
-            try:
-                outputs = self.detector.infer_raw(
-                    input_tensor
-                )
-
-            finally:
-                self.cuda_context.pop()
-
-            predictions = self.decode(
-                outputs[0],
-                image_array.shape[1],
-                image_array.shape[0],
-                scale,
-                pad_x,
-                pad_y,
             )
 
             response = {

@@ -9,6 +9,8 @@ import numpy as np
 from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
 from radio.receiver import AirReceiver
+from inference.spectrogram_buffer import SpectrogramBuffer
+from inference.tensorrt_worker import TensorRTWorker
 
 
 class SteppedScanWorker(QObject):
@@ -23,6 +25,7 @@ class SteppedScanWorker(QObject):
         super().__init__()
 
         self.stop_requested = False
+        self.inference_worker = None
 
 
     def request_stop(self):
@@ -103,7 +106,9 @@ class SteppedScanWorker(QObject):
             captured_frames = []
             frequency_data = None
 
-            for frame_number in range(frames_per_capture):
+            for frame_number in range(
+                frames_per_capture
+            ):
                 if self.stop_requested:
                     break
 
@@ -111,7 +116,10 @@ class SteppedScanWorker(QObject):
                     receiver.get_spectrum()
                 )
 
-                if frequency_data is None or power_data is None:
+                if (
+                    frequency_data is None
+                    or power_data is None
+                ):
                     continue
 
                 captured_frames.append(
@@ -131,12 +139,16 @@ class SteppedScanWorker(QObject):
             )
 
             return {
-                "centre_frequency_mhz": centre_frequency_mhz,
-                "sample_rate_msps": sample_rate_msps,
-                "frequency_data": frequency_data.astype(
-                    np.float32
-                ),
-                "spectrogram": spectrogram,
+                "centre_frequency_mhz":
+                    centre_frequency_mhz,
+                "sample_rate_msps":
+                    sample_rate_msps,
+                "frequency_data":
+                    frequency_data.astype(
+                        np.float32
+                    ),
+                "spectrogram":
+                    spectrogram,
             }
 
         except Exception as error:
@@ -144,6 +156,78 @@ class SteppedScanWorker(QObject):
                 receiver.stop()
 
             raise error
+
+
+    def analyse_segment(self, segment):
+        """Run local TensorRT inference on one captured segment."""
+        if self.inference_worker is None:
+            self.inference_worker = TensorRTWorker()
+
+        model_image = (
+            SpectrogramBuffer.spectrogram_to_image(
+                segment["spectrogram"]
+            )
+        )
+
+        if model_image is None:
+            return []
+
+        predictions = (
+            self.inference_worker.infer_image(
+                model_image
+            )
+        )
+
+        start_frequency_mhz = float(
+            segment["frequency_data"].min()
+        )
+
+        stop_frequency_mhz = float(
+            segment["frequency_data"].max()
+        )
+
+        frequency_span_mhz = (
+            stop_frequency_mhz
+            - start_frequency_mhz
+        )
+
+        image_width = model_image.shape[1]
+
+        detections = []
+
+        for prediction in predictions:
+            centre_frequency_mhz = (
+                start_frequency_mhz
+                + (
+                    prediction["x"]
+                    / float(image_width)
+                )
+                * frequency_span_mhz
+            )
+
+            bandwidth_mhz = (
+                prediction["width"]
+                / float(image_width)
+            ) * frequency_span_mhz
+
+            detections.append(
+                {
+                    "class":
+                        prediction["class"],
+                    "confidence":
+                        prediction["confidence"],
+                    "centre_frequency_mhz":
+                        centre_frequency_mhz,
+                    "bandwidth_mhz":
+                        bandwidth_mhz,
+                    "segment_centre_mhz":
+                        segment[
+                            "centre_frequency_mhz"
+                        ],
+                }
+            )
+
+        return detections
 
 
     def save_segment(
@@ -157,7 +241,9 @@ class SteppedScanWorker(QObject):
             "centre_frequency_mhz"
         ]
 
-        base_name = "segment_{:03d}_{:.1f}MHz".format(
+        base_name = (
+            "segment_{:03d}_{:.1f}MHz"
+        ).format(
             segment_index,
             centre_frequency_mhz,
         )
@@ -178,25 +264,44 @@ class SteppedScanWorker(QObject):
         )
 
         metadata = {
-            "segment_index": segment_index,
-            "centre_frequency_mhz": centre_frequency_mhz,
-            "sample_rate_msps": segment["sample_rate_msps"],
-            "start_frequency_mhz": float(
-                segment["frequency_data"].min()
-            ),
-            "stop_frequency_mhz": float(
-                segment["frequency_data"].max()
-            ),
-            "frames": int(
-                segment["spectrogram"].shape[0]
-            ),
-            "frequency_bins": int(
-                segment["spectrogram"].shape[1]
-            ),
-            "array_path": array_path,
+            "segment_index":
+                segment_index,
+            "centre_frequency_mhz":
+                centre_frequency_mhz,
+            "sample_rate_msps":
+                segment["sample_rate_msps"],
+            "start_frequency_mhz":
+                float(
+                    segment[
+                        "frequency_data"
+                    ].min()
+                ),
+            "stop_frequency_mhz":
+                float(
+                    segment[
+                        "frequency_data"
+                    ].max()
+                ),
+            "frames":
+                int(
+                    segment[
+                        "spectrogram"
+                    ].shape[0]
+                ),
+            "frequency_bins":
+                int(
+                    segment[
+                        "spectrogram"
+                    ].shape[1]
+                ),
+            "array_path":
+                array_path,
         }
 
-        with open(metadata_path, "w") as metadata_file:
+        with open(
+            metadata_path,
+            "w",
+        ) as metadata_file:
             json.dump(
                 metadata,
                 metadata_file,
@@ -204,9 +309,12 @@ class SteppedScanWorker(QObject):
             )
 
         return {
-            "array_path": array_path,
-            "metadata_path": metadata_path,
-            "metadata": metadata,
+            "array_path":
+                array_path,
+            "metadata_path":
+                metadata_path,
+            "metadata":
+                metadata,
         }
 
 
@@ -226,12 +334,21 @@ class SteppedScanWorker(QObject):
         frequency_spacing_values = []
 
         for segment in segments:
-            spectrogram = segment["spectrogram"]
-            frequency_data = segment["frequency_data"]
+            spectrogram = segment[
+                "spectrogram"
+            ]
 
-            bin_count = spectrogram.shape[1]
+            frequency_data = segment[
+                "frequency_data"
+            ]
+
+            bin_count = spectrogram.shape[
+                1
+            ]
+
             trim_bins = int(
-                bin_count * edge_trim_fraction
+                bin_count
+                * edge_trim_fraction
             )
 
             if trim_bins <= 0:
@@ -240,25 +357,39 @@ class SteppedScanWorker(QObject):
 
             else:
                 left_bin = trim_bins
-                right_bin = bin_count - trim_bins
+                right_bin = (
+                    bin_count
+                    - trim_bins
+                )
 
-            trimmed_spectrogram = spectrogram[
-                :,
-                left_bin:right_bin,
-            ]
+            trimmed_spectrogram = (
+                spectrogram[
+                    :,
+                    left_bin:right_bin,
+                ]
+            )
 
-            trimmed_frequency_data = frequency_data[
-                left_bin:right_bin
-            ]
+            trimmed_frequency_data = (
+                frequency_data[
+                    left_bin:right_bin
+                ]
+            )
 
             trimmed_segments.append(
                 {
-                    "spectrogram": trimmed_spectrogram,
-                    "frequency_data": trimmed_frequency_data,
+                    "spectrogram":
+                        trimmed_spectrogram,
+                    "frequency_data":
+                        trimmed_frequency_data,
                 }
             )
 
-            if len(trimmed_frequency_data) > 1:
+            if (
+                len(
+                    trimmed_frequency_data
+                )
+                > 1
+            ):
                 frequency_spacing_values.append(
                     float(
                         np.median(
@@ -269,7 +400,9 @@ class SteppedScanWorker(QObject):
                     )
                 )
 
-        if len(frequency_spacing_values) == 0:
+        if len(
+            frequency_spacing_values
+        ) == 0:
             raise RuntimeError(
                 "Could not calculate frequency spacing."
             )
@@ -281,30 +414,43 @@ class SteppedScanWorker(QObject):
         )
 
         stitched_start_mhz = min(
-            float(segment["frequency_data"].min())
+            float(
+                segment[
+                    "frequency_data"
+                ].min()
+            )
             for segment in trimmed_segments
         )
 
         stitched_stop_mhz = max(
-            float(segment["frequency_data"].max())
+            float(
+                segment[
+                    "frequency_data"
+                ].max()
+            )
             for segment in trimmed_segments
         )
 
         stitched_frequency_axis = np.arange(
             stitched_start_mhz,
-            stitched_stop_mhz + frequency_spacing_mhz,
+            stitched_stop_mhz
+            + frequency_spacing_mhz,
             frequency_spacing_mhz,
         )
 
         frame_count = max(
-            segment["spectrogram"].shape[0]
+            segment[
+                "spectrogram"
+            ].shape[0]
             for segment in trimmed_segments
         )
 
         stitched_sum = np.zeros(
             (
                 frame_count,
-                len(stitched_frequency_axis),
+                len(
+                    stitched_frequency_axis
+                ),
             ),
             dtype=np.float32,
         )
@@ -312,22 +458,34 @@ class SteppedScanWorker(QObject):
         stitched_count = np.zeros(
             (
                 frame_count,
-                len(stitched_frequency_axis),
+                len(
+                    stitched_frequency_axis
+                ),
             ),
             dtype=np.float32,
         )
 
         for segment in trimmed_segments:
-            spectrogram = segment["spectrogram"]
-            frequency_data = segment["frequency_data"]
+            spectrogram = segment[
+                "spectrogram"
+            ]
 
-            for local_bin, frequency_mhz in enumerate(
+            frequency_data = segment[
+                "frequency_data"
+            ]
+
+            for (
+                local_bin,
+                frequency_mhz,
+            ) in enumerate(
                 frequency_data
             ):
                 global_bin = int(
                     round(
                         (
-                            float(frequency_mhz)
+                            float(
+                                frequency_mhz
+                            )
                             - stitched_start_mhz
                         )
                         / frequency_spacing_mhz
@@ -337,10 +495,17 @@ class SteppedScanWorker(QObject):
                 if global_bin < 0:
                     continue
 
-                if global_bin >= len(stitched_frequency_axis):
+                if (
+                    global_bin
+                    >= len(
+                        stitched_frequency_axis
+                    )
+                ):
                     continue
 
-                frame_limit = spectrogram.shape[0]
+                frame_limit = (
+                    spectrogram.shape[0]
+                )
 
                 stitched_sum[
                     :frame_limit,
@@ -355,21 +520,30 @@ class SteppedScanWorker(QObject):
                     global_bin,
                 ] += 1.0
 
-        valid_bins = stitched_count > 0
+        valid_bins = (
+            stitched_count > 0
+        )
 
-        stitched_spectrogram = np.zeros_like(
-            stitched_sum
+        stitched_spectrogram = (
+            np.zeros_like(
+                stitched_sum
+            )
         )
 
         stitched_spectrogram[
             valid_bins
-        ] = stitched_sum[
-            valid_bins
-        ] / stitched_count[
-            valid_bins
-        ]
+        ] = (
+            stitched_sum[
+                valid_bins
+            ]
+            / stitched_count[
+                valid_bins
+            ]
+        )
 
-        if np.any(valid_bins):
+        if np.any(
+            valid_bins
+        ):
             fill_value = np.percentile(
                 stitched_spectrogram[
                     valid_bins
@@ -394,9 +568,11 @@ class SteppedScanWorker(QObject):
             "stitched_spectrogram.png",
         )
 
-        stitched_metadata_path = os.path.join(
-            output_directory,
-            "stitched_metadata.json",
+        stitched_metadata_path = (
+            os.path.join(
+                output_directory,
+                "stitched_metadata.json",
+            )
         )
 
         np.save(
@@ -419,9 +595,17 @@ class SteppedScanWorker(QObject):
             "frequency_spacing_mhz":
                 frequency_spacing_mhz,
             "frame_count":
-                int(stitched_spectrogram.shape[0]),
+                int(
+                    stitched_spectrogram.shape[
+                        0
+                    ]
+                ),
             "frequency_bins":
-                int(stitched_spectrogram.shape[1]),
+                int(
+                    stitched_spectrogram.shape[
+                        1
+                    ]
+                ),
             "edge_trim_fraction":
                 edge_trim_fraction,
             "array_path":
@@ -430,7 +614,10 @@ class SteppedScanWorker(QObject):
                 stitched_image_path,
         }
 
-        with open(stitched_metadata_path, "w") as metadata_file:
+        with open(
+            stitched_metadata_path,
+            "w",
+        ) as metadata_file:
             json.dump(
                 metadata,
                 metadata_file,
@@ -438,10 +625,14 @@ class SteppedScanWorker(QObject):
             )
 
         return {
-            "stitched_array_path": stitched_array_path,
-            "stitched_image_path": stitched_image_path,
-            "stitched_metadata_path": stitched_metadata_path,
-            "metadata": metadata,
+            "stitched_array_path":
+                stitched_array_path,
+            "stitched_image_path":
+                stitched_image_path,
+            "stitched_metadata_path":
+                stitched_metadata_path,
+            "metadata":
+                metadata,
         }
 
 
@@ -453,8 +644,13 @@ class SteppedScanWorker(QObject):
         stop_frequency_mhz,
     ):
         """Save the stitched spectrogram as a static PNG image."""
-        from matplotlib.backends.backend_agg import FigureCanvasAgg
-        from matplotlib.figure import Figure
+        from matplotlib.backends.backend_agg import (
+            FigureCanvasAgg
+        )
+
+        from matplotlib.figure import (
+            Figure
+        )
 
         minimum_power = np.percentile(
             stitched_spectrogram,
@@ -470,20 +666,29 @@ class SteppedScanWorker(QObject):
         # Create a display version so very wide scans do not create
         # an impractically large PNG.
         max_display_bins = 5000
-        display_spectrogram = stitched_spectrogram
+        display_spectrogram = (
+            stitched_spectrogram
+        )
 
-        if stitched_spectrogram.shape[1] > max_display_bins:
+        if (
+            stitched_spectrogram.shape[1]
+            > max_display_bins
+        ):
             decimation_factor = int(
                 np.ceil(
-                    stitched_spectrogram.shape[1]
+                    stitched_spectrogram.shape[
+                        1
+                    ]
                     / max_display_bins
                 )
             )
 
-            display_spectrogram = stitched_spectrogram[
-                :,
-                ::decimation_factor,
-            ]
+            display_spectrogram = (
+                stitched_spectrogram[
+                    :,
+                    ::decimation_factor,
+                ]
+            )
 
         else:
             decimation_factor = 1
@@ -491,7 +696,9 @@ class SteppedScanWorker(QObject):
 
         figure_width = max(
             14.0,
-            display_spectrogram.shape[1] / 120.0,
+            display_spectrogram.shape[
+                1
+            ] / 120.0,
         )
 
         figure_height = 4.8
@@ -508,8 +715,13 @@ class SteppedScanWorker(QObject):
             figure
         )
 
-        axis = figure.add_subplot(111)
-        axis.set_facecolor("#05090d")
+        axis = figure.add_subplot(
+            111
+        )
+
+        axis.set_facecolor(
+            "#05090d"
+        )
 
         axis.imshow(
             display_spectrogram,
@@ -522,7 +734,9 @@ class SteppedScanWorker(QObject):
                 start_frequency_mhz,
                 stop_frequency_mhz,
                 0,
-                display_spectrogram.shape[0],
+                display_spectrogram.shape[
+                    0
+                ],
             ],
         )
 
@@ -545,7 +759,9 @@ class SteppedScanWorker(QObject):
             colors="#fff0f0"
         )
 
-        for spine in axis.spines.values():
+        for spine in (
+            axis.spines.values()
+        ):
             spine.set_edgecolor(
                 "#1fa8d1"
             )
@@ -581,46 +797,68 @@ class SteppedScanWorker(QObject):
                     ),
                 )
 
-            if not os.path.exists(output_directory):
+            if not os.path.exists(
+                output_directory
+            ):
                 os.makedirs(
                     output_directory
                 )
 
             start_frequency_mhz = float(
-                settings["start_frequency_mhz"]
+                settings[
+                    "start_frequency_mhz"
+                ]
             )
 
             stop_frequency_mhz = float(
-                settings["stop_frequency_mhz"]
+                settings[
+                    "stop_frequency_mhz"
+                ]
             )
 
             sample_rate_msps = float(
-                settings["sample_rate_msps"]
+                settings[
+                    "sample_rate_msps"
+                ]
             )
 
             step_size_mhz = float(
-                settings["step_size_mhz"]
+                settings[
+                    "step_size_mhz"
+                ]
             )
 
             settle_time_ms = int(
-                settings["settle_time_ms"]
+                settings[
+                    "settle_time_ms"
+                ]
             )
 
             frames_per_capture = int(
-                settings["frames_per_capture"]
+                settings[
+                    "frames_per_capture"
+                ]
             )
 
             centres = self.build_scan_centres(
-                start_frequency_mhz=start_frequency_mhz,
-                stop_frequency_mhz=stop_frequency_mhz,
-                sample_rate_msps=sample_rate_msps,
-                step_size_mhz=step_size_mhz,
+                start_frequency_mhz=
+                    start_frequency_mhz,
+                stop_frequency_mhz=
+                    stop_frequency_mhz,
+                sample_rate_msps=
+                    sample_rate_msps,
+                step_size_mhz=
+                    step_size_mhz,
             )
 
             captured_segments = []
             saved_segments = []
+            wideband_detections = []
 
-            for segment_index, centre_frequency_mhz in enumerate(
+            for (
+                segment_index,
+                centre_frequency_mhz,
+            ) in enumerate(
                 centres
             ):
                 if self.stop_requested:
@@ -628,32 +866,61 @@ class SteppedScanWorker(QObject):
 
                 self.progress_updated.emit(
                     {
-                        "status": "capturing",
-                        "segment_index": segment_index + 1,
-                        "segment_count": len(centres),
+                        "status":
+                            "capturing",
+                        "segment_index":
+                            segment_index + 1,
+                        "segment_count":
+                            len(centres),
                         "centre_frequency_mhz":
                             centre_frequency_mhz,
                         "captured_count":
-                            len(captured_segments),
+                            len(
+                                captured_segments
+                            ),
+                        "detection_count":
+                            len(
+                                wideband_detections
+                            ),
                         "output_directory":
                             output_directory,
                     }
                 )
 
-                segment = self.capture_one_segment(
-                    centre_frequency_mhz=centre_frequency_mhz,
-                    sample_rate_msps=sample_rate_msps,
-                    frames_per_capture=frames_per_capture,
-                    settle_time_ms=settle_time_ms,
+                segment = (
+                    self.capture_one_segment(
+                        centre_frequency_mhz=
+                            centre_frequency_mhz,
+                        sample_rate_msps=
+                            sample_rate_msps,
+                        frames_per_capture=
+                            frames_per_capture,
+                        settle_time_ms=
+                            settle_time_ms,
+                    )
                 )
 
                 if segment is None:
                     continue
 
-                saved_segment = self.save_segment(
-                    segment=segment,
-                    output_directory=output_directory,
-                    segment_index=segment_index,
+                segment_detections = (
+                    self.analyse_segment(
+                        segment
+                    )
+                )
+
+                wideband_detections.extend(
+                    segment_detections
+                )
+
+                saved_segment = (
+                    self.save_segment(
+                        segment=segment,
+                        output_directory=
+                            output_directory,
+                        segment_index=
+                            segment_index,
+                    )
                 )
 
                 captured_segments.append(
@@ -664,12 +931,44 @@ class SteppedScanWorker(QObject):
                     saved_segment
                 )
 
+                self.progress_updated.emit(
+                    {
+                        "status":
+                            "capturing",
+                        "segment_index":
+                            segment_index + 1,
+                        "segment_count":
+                            len(centres),
+                        "centre_frequency_mhz":
+                            centre_frequency_mhz,
+                        "captured_count":
+                            len(
+                                captured_segments
+                            ),
+                        "detection_count":
+                            len(
+                                wideband_detections
+                            ),
+                        "output_directory":
+                            output_directory,
+                    }
+                )
+
             if self.stop_requested:
                 self.scan_finished.emit(
                     {
-                        "status": "stopped",
+                        "status":
+                            "stopped",
                         "captured_count":
-                            len(captured_segments),
+                            len(
+                                captured_segments
+                            ),
+                        "detection_count":
+                            len(
+                                wideband_detections
+                            ),
+                        "detections":
+                            wideband_detections,
                         "output_directory":
                             output_directory,
                     }
@@ -677,18 +976,31 @@ class SteppedScanWorker(QObject):
 
                 return
 
-            stitched_result = self.stitch_segments(
-                segments=captured_segments,
-                output_directory=output_directory,
-                edge_trim_fraction=0.10,
+            stitched_result = (
+                self.stitch_segments(
+                    segments=
+                        captured_segments,
+                    output_directory=
+                        output_directory,
+                    edge_trim_fraction=0.10,
+                )
             )
 
             result = {
-                "status": "complete",
+                "status":
+                    "complete",
                 "captured_count":
-                    len(captured_segments),
+                    len(
+                        captured_segments
+                    ),
                 "segment_count":
                     len(centres),
+                "detection_count":
+                    len(
+                        wideband_detections
+                    ),
+                "detections":
+                    wideband_detections,
                 "output_directory":
                     output_directory,
                 "saved_segments":
@@ -705,3 +1017,11 @@ class SteppedScanWorker(QObject):
             self.scan_error.emit(
                 repr(error)
             )
+
+        finally:
+            if (
+                self.inference_worker
+                is not None
+            ):
+                self.inference_worker.shutdown()
+                self.inference_worker = None
