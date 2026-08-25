@@ -167,7 +167,7 @@ class SteppedScanWorker(QObject):
         # pathway used by the normal continuous scan.
         spectrogram_buffer = SpectrogramBuffer(
             history_size=256,
-            frequency_bins=128,
+            frequency_bins=512,
         )
 
         for power_frame in segment[
