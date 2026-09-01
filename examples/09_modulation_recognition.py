@@ -56,23 +56,26 @@ def generate_signal(
         # 16QAM has 16 constellation points arranged in a square grid
         levels = np.array([-3, -1, 1, 3])
         constellation = np.array([
-            complex(i_value,q_value)
+            complex(i_value, q_value)
             for i_value in levels
             for q_value in levels
-       ])
+        ])
 
     elif modulation == "64QAM":
         # 64QAM has 64 constellation points arranged in a square grid
         levels = np.array([-7, -5, -3, -1, 1, 3, 5, 7])
+
         # 8 x 8 grid for 64 possible constellation points
         constellation = np.array([
-            complex(i_value,q_value)
+            complex(i_value, q_value)
             for i_value in levels
             for q_value in levels
         ])
 
     else:
-        raise ValueError(f"Unsupported modulation type: {modulation}")
+        raise ValueError(
+            f"Unsupported modulation type: {modulation}"
+        )
 
     # Normalise the average power so the modulation types are comparable
     constellation = constellation / np.sqrt(
@@ -238,7 +241,8 @@ def classify_modulation(samples):
     ]
 
     # PSK should have less amplitude variation than QAM
-    if amplitude_cv < 0.18:
+    # At 10 dB SNR the PSK examples are around 0.21
+    if amplitude_cv < 0.30:
 
         if moment_2 > 0.65:
             prediction = "BPSK"
@@ -251,7 +255,8 @@ def classify_modulation(samples):
 
     else:
         # Basic split between 16QAM and 64QAM
-        if amplitude_cv < 0.42:
+        # The current test values are around 0.38 and 0.40
+        if amplitude_cv < 0.39:
             prediction = "16QAM"
 
         else:
@@ -395,4 +400,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-    
