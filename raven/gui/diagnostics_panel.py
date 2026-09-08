@@ -1,10 +1,13 @@
 """Device diagnostics display panel for the RAVEN GUI."""
 
+import re
+
 import numpy as np
 
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
 
+from PyQt5.QtCore import QProcess
 from PyQt5.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -18,7 +21,13 @@ from PyQt5.QtWidgets import (
 class DiagnosticTrace(FigureCanvasQTAgg):
     """Small diagnostic history plot for the bottom diagnostics panel."""
 
-    def __init__(self, title, parent=None):
+    def __init__(
+        self,
+        title,
+        minimum=0.0,
+        maximum=100.0,
+        parent=None,
+    ):
         """Initialize one small diagnostic trace."""
         self.figure = Figure(
             figsize=(2.0, 0.55),
@@ -56,6 +65,14 @@ class DiagnosticTrace(FigureCanvasQTAgg):
             bottom=0.08,
         )
 
+        self.minimum = float(
+            minimum
+        )
+
+        self.maximum = float(
+            maximum
+        )
+
         self.values = np.zeros(
             40,
             dtype=np.float32,
@@ -63,12 +80,17 @@ class DiagnosticTrace(FigureCanvasQTAgg):
 
         self.line, = self.axis.plot(
             self.values,
-            linewidth=1.0,
+            linewidth=1.2,
+        )
+
+        self.axis.set_xlim(
+            0,
+            len(self.values) - 1,
         )
 
         self.axis.set_ylim(
-            0,
-            100,
+            self.minimum,
+            self.maximum,
         )
 
         self.title = title
@@ -82,17 +104,35 @@ class DiagnosticTrace(FigureCanvasQTAgg):
             34
         )
 
+        self.setMaximumHeight(
+            42
+        )
 
-    def update_value(self, value):
+    def update_value(
+        self,
+        value,
+    ):
         """Add one diagnostic value to the trace."""
+        value = float(
+            value
+        )
+
         self.values = np.roll(
             self.values,
             -1,
         )
 
-        self.values[-1] = float(
-            value
+        self.values[-1] = value
+
+        self.line.set_ydata(
+            self.values
         )
+
+        self.draw_idle()
+
+    def reset_trace(self):
+        """Clear the diagnostic history."""
+        self.values[:] = 0.0
 
         self.line.set_ydata(
             self.values
@@ -102,9 +142,12 @@ class DiagnosticTrace(FigureCanvasQTAgg):
 
 
 class DiagnosticsPanel(QWidget):
-    """Display AIR7201-B device diagnostic information."""
+    """Display live AIR7201-B device diagnostic information."""
 
-    def __init__(self, parent=None):
+    def __init__(
+        self,
+        parent=None,
+    ):
         """Initialize the device diagnostics panel."""
         super().__init__(
             parent
@@ -113,6 +156,9 @@ class DiagnosticsPanel(QWidget):
         self.setMinimumHeight(
             92
         )
+
+        self.tegrastats_process = None
+        self.tegrastats_buffer = ""
 
         self.diagnostics_frame = QFrame()
         self.diagnostics_frame.setObjectName(
@@ -168,21 +214,29 @@ class DiagnosticsPanel(QWidget):
         self.cpu_widget = self.create_metric_widget(
             "CPU",
             "CPU: --",
+            0.0,
+            100.0,
         )
 
         self.gpu_widget = self.create_metric_widget(
             "GPU",
             "GPU: --",
+            0.0,
+            100.0,
         )
 
         self.memory_widget = self.create_metric_widget(
             "Memory",
             "Memory: --",
+            0.0,
+            100.0,
         )
 
         self.temperature_widget = self.create_metric_widget(
-            "Temp",
+            "Temperature",
             "Temperature: --",
+            0.0,
+            100.0,
         )
 
         diagnostics_layout.addWidget(
@@ -209,11 +263,14 @@ class DiagnosticsPanel(QWidget):
             self.diagnostics_frame
         )
 
+        self.start_diagnostics()
 
     def create_metric_widget(
         self,
         title,
         initial_text,
+        minimum,
+        maximum,
     ):
         """Create one diagnostic metric with a small history plot."""
         frame = QFrame()
@@ -245,7 +302,9 @@ class DiagnosticsPanel(QWidget):
         )
 
         trace = DiagnosticTrace(
-            title
+            title,
+            minimum=minimum,
+            maximum=maximum,
         )
 
         metric_layout.addWidget(
@@ -262,6 +321,265 @@ class DiagnosticsPanel(QWidget):
             "trace": trace,
         }
 
+    def start_diagnostics(self):
+        """Start tegrastats and begin receiving device statistics."""
+        if self.tegrastats_process is not None:
+            return
+
+        self.tegrastats_process = QProcess(
+            self
+        )
+
+        self.tegrastats_process.setProcessChannelMode(
+            QProcess.MergedChannels
+        )
+
+        self.tegrastats_process.readyReadStandardOutput.connect(
+            self.read_tegrastats_output
+        )
+
+        self.tegrastats_process.errorOccurred.connect(
+            self.handle_tegrastats_error
+        )
+
+        self.tegrastats_process.finished.connect(
+            self.handle_tegrastats_finished
+        )
+
+        self.tegrastats_process.start(
+            "tegrastats",
+            [
+                "--interval",
+                "200",
+            ],
+        )
+
+    def stop_diagnostics(self):
+        """Stop the tegrastats process."""
+        if self.tegrastats_process is None:
+            return
+
+        if (
+            self.tegrastats_process.state()
+            != QProcess.NotRunning
+        ):
+            self.tegrastats_process.terminate()
+
+            if not self.tegrastats_process.waitForFinished(
+                1000
+            ):
+                self.tegrastats_process.kill()
+
+        self.tegrastats_process = None
+
+    def read_tegrastats_output(self):
+        """Read and process new tegrastats output."""
+        if self.tegrastats_process is None:
+            return
+
+        output = bytes(
+            self.tegrastats_process.readAllStandardOutput()
+        ).decode(
+            "utf-8",
+            errors="ignore",
+        )
+
+        self.tegrastats_buffer += output
+
+        while "\n" in self.tegrastats_buffer:
+            line, self.tegrastats_buffer = (
+                self.tegrastats_buffer.split(
+                    "\n",
+                    1,
+                )
+            )
+
+            line = line.strip()
+
+            if line:
+                self.parse_tegrastats_line(
+                    line
+                )
+
+    def parse_tegrastats_line(
+        self,
+        line,
+    ):
+        """Extract CPU, GPU, RAM and temperature values from tegrastats."""
+        cpu_value = self.parse_cpu_usage(
+            line
+        )
+
+        gpu_value = self.parse_gpu_usage(
+            line
+        )
+
+        memory_value = self.parse_memory_usage(
+            line
+        )
+
+        temperature_value = self.parse_temperature(
+            line
+        )
+
+        self.update_diagnostics(
+            cpu=cpu_value,
+            gpu=gpu_value,
+            memory=memory_value,
+            temperature=temperature_value,
+        )
+
+    def parse_cpu_usage(
+        self,
+        line,
+    ):
+        """Return average CPU utilization across active CPU cores."""
+        match = re.search(
+            r"CPU\s*\[([^\]]+)\]",
+            line,
+        )
+
+        if match is None:
+            return None
+
+        cpu_section = match.group(
+            1
+        )
+
+        percentages = []
+
+        for cpu_entry in cpu_section.split(
+            ","
+        ):
+            percentage_match = re.search(
+                r"(\d+(?:\.\d+)?)%",
+                cpu_entry,
+            )
+
+            if percentage_match is None:
+                continue
+
+            percentages.append(
+                float(
+                    percentage_match.group(
+                        1
+                    )
+                )
+            )
+
+        if not percentages:
+            return None
+
+        return sum(
+            percentages
+        ) / float(
+            len(percentages)
+        )
+
+    def parse_gpu_usage(
+        self,
+        line,
+    ):
+        """Return Jetson GPU utilization from GR3D_FREQ."""
+        match = re.search(
+            r"GR3D_FREQ\s+(\d+(?:\.\d+)?)%",
+            line,
+        )
+
+        if match is None:
+            return None
+
+        return float(
+            match.group(
+                1
+            )
+        )
+
+    def parse_memory_usage(
+        self,
+        line,
+    ):
+        """Return RAM utilization as a percentage."""
+        match = re.search(
+            r"RAM\s+(\d+)\/(\d+)MB",
+            line,
+        )
+
+        if match is None:
+            return None
+
+        used_memory = float(
+            match.group(
+                1
+            )
+        )
+
+        total_memory = float(
+            match.group(
+                2
+            )
+        )
+
+        if total_memory <= 0.0:
+            return None
+
+        return (
+            used_memory
+            / total_memory
+            * 100.0
+        )
+
+    def parse_temperature(
+        self,
+        line,
+    ):
+        """
+        Return a representative device temperature.
+
+        GPU temperature is preferred because RAVEN performs local
+        inference on the embedded GPU. If unavailable, CPU or the
+        highest available sensor temperature is used.
+        """
+        gpu_match = re.search(
+            r"GPU@(-?\d+(?:\.\d+)?)C",
+            line,
+        )
+
+        if gpu_match is not None:
+            return float(
+                gpu_match.group(
+                    1
+                )
+            )
+
+        cpu_match = re.search(
+            r"CPU@(-?\d+(?:\.\d+)?)C",
+            line,
+        )
+
+        if cpu_match is not None:
+            return float(
+                cpu_match.group(
+                    1
+                )
+            )
+
+        temperature_matches = re.findall(
+            r"[A-Za-z0-9_]+@(-?\d+(?:\.\d+)?)C",
+            line,
+        )
+
+        if not temperature_matches:
+            return None
+
+        temperatures = [
+            float(value)
+            for value in temperature_matches
+        ]
+
+        return max(
+            temperatures
+        )
 
     def update_diagnostics(
         self,
@@ -270,7 +588,7 @@ class DiagnosticsPanel(QWidget):
         memory=None,
         temperature=None,
     ):
-        """Update the displayed diagnostic values."""
+        """Update the displayed diagnostic values and history plots."""
         if cpu is not None:
             self.cpu_widget["label"].setText(
                 "CPU: {:.1f}%".format(
@@ -315,9 +633,30 @@ class DiagnosticsPanel(QWidget):
                 temperature
             )
 
+    def handle_tegrastats_error(
+        self,
+        process_error,
+    ):
+        """Display a placeholder if tegrastats cannot be started."""
+        self.device_label.setText(
+            "Device: AIR7201-B | Diagnostics unavailable"
+        )
+
+    def handle_tegrastats_finished(
+        self,
+        exit_code,
+        exit_status,
+    ):
+        """Handle unexpected termination of the diagnostics process."""
+        if self.tegrastats_process is None:
+            return
+
+        self.device_label.setText(
+            "Device: AIR7201-B | Diagnostics stopped"
+        )
 
     def reset(self):
-        """Reset diagnostic values to placeholders."""
+        """Reset diagnostic values and history plots."""
         self.cpu_widget["label"].setText(
             "CPU: --"
         )
@@ -333,3 +672,17 @@ class DiagnosticsPanel(QWidget):
         self.temperature_widget["label"].setText(
             "Temperature: --"
         )
+
+        self.cpu_widget["trace"].reset_trace()
+        self.gpu_widget["trace"].reset_trace()
+        self.memory_widget["trace"].reset_trace()
+        self.temperature_widget["trace"].reset_trace()
+
+    def closeEvent(
+        self,
+        event,
+    ):
+        """Stop tegrastats when the diagnostics widget closes."""
+        self.stop_diagnostics()
+
+        event.accept()

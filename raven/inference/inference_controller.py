@@ -7,10 +7,12 @@ from PyQt5.QtCore import (
     pyqtSignal,
 )
 
-from inference.roboflow_worker import RoboflowWorker
+from inference.tensorrt_worker import TensorRTWorker
+from inference.modulation_classifier import ModulationClassifier
+
 
 class InferenceController(QObject):
-    """Manage inference timing, reqeusts and the background worker."""
+    """Manages inference timing, requests and the background worker."""
 
     # Send spectrogram images to the inference worker thread
     request_inference = pyqtSignal(object)
@@ -18,20 +20,33 @@ class InferenceController(QObject):
     # Send completed predictions back to the main application
     detections_ready = pyqtSignal(object)
 
+    # Send modulation predictions back to the main application
+    modulation_ready = pyqtSignal(object)
+
     # Send simple inference-state updates to the GUI
     status_changed = pyqtSignal(str)
 
-    #send inference error messages to the GUI
+    # Send inference error messages to the GUI
     error_occurred = pyqtSignal(str)
 
-    def __init__(self, inference_interval_ms = 3000, parent=None):
+    def __init__(
+        self,
+        inference_interval_ms=3000,
+        parent=None,
+    ):
         """Initialize the inference controller."""
+
         super().__init__(parent)
 
         self.latest_model_image = None
         self.latest_frequency_range = None
+        self.latest_iq_samples = None
+
         self.spectrogram_ready = False
         self.inference_busy = False
+
+        # Load the modulation classifier
+        self.modulation_classifier = ModulationClassifier()
 
         ###============================================
         # Set up the automatic inference timer
@@ -47,9 +62,9 @@ class InferenceController(QObject):
         ###============================================
 
         ###============================================
-        # Set up the background Roboflow worker
+        # Set up the background TensorRT worker
         self.inference_thread = QThread()
-        self.inference_worker = RoboflowWorker()
+        self.inference_worker = TensorRTWorker()
 
         self.inference_worker.moveToThread(
             self.inference_thread
@@ -85,8 +100,10 @@ class InferenceController(QObject):
         start_frequency_mhz,
         stop_frequency_mhz,
         spectrogram_ready,
+        iq_samples=None,
     ):
-        """Store the latest spectrogram image and frequency range."""
+        """Store the latest spectrogram and I/Q data."""
+
         if model_image is None:
             self.latest_model_image = None
 
@@ -102,9 +119,17 @@ class InferenceController(QObject):
             spectrogram_ready
         )
 
+        # Store the latest I/Q samples
+        if iq_samples is None:
+            self.latest_iq_samples = None
+
+        else:
+            self.latest_iq_samples = iq_samples.copy()
+
 
     def start(self):
         """Start automatic inference requests."""
+
         self.inference_timer.start()
 
         self.status_changed.emit(
@@ -114,10 +139,13 @@ class InferenceController(QObject):
 
     def stop(self):
         """Stop inference requests and clear stored input data."""
+
         self.inference_timer.stop()
 
         self.latest_model_image = None
         self.latest_frequency_range = None
+        self.latest_iq_samples = None
+
         self.spectrogram_ready = False
         self.inference_busy = False
 
@@ -127,7 +155,8 @@ class InferenceController(QObject):
 
 
     def request_model_inference(self):
-        """Send the latest spectrogram image to the inference worker."""
+        """Run the RF detector and modulation classifier."""
+
         if self.inference_busy:
             return
 
@@ -152,13 +181,40 @@ class InferenceController(QObject):
 
         self.inference_busy = True
 
+        # Run the existing TensorRT RF detector
         self.request_inference.emit(
             request
         )
 
+        # Run modulation recognition using the latest I/Q samples
+        if self.latest_iq_samples is not None:
+
+            try:
+
+                modulation_result = (
+                    self.modulation_classifier.predict(
+                        self.latest_iq_samples
+                    )
+                )
+
+                if modulation_result is not None:
+
+                    self.modulation_ready.emit(
+                        modulation_result
+                    )
+
+            except Exception as error:
+
+                print(
+                    "Modulation inference error: {}".format(
+                        error
+                    )
+                )
+
 
     def handle_detections(self, result):
         """Forward completed detections to the main application."""
+
         self.detections_ready.emit(
             result
         )
@@ -170,6 +226,7 @@ class InferenceController(QObject):
 
     def handle_inference_started(self):
         """Update the inference state when processing begins."""
+
         self.status_changed.emit(
             "analysing"
         )
@@ -177,11 +234,13 @@ class InferenceController(QObject):
 
     def handle_inference_finished(self):
         """Allow the next inference request."""
+
         self.inference_busy = False
 
 
     def handle_inference_error(self, error):
         """Handle an error returned by the inference worker."""
+
         self.inference_busy = False
 
         self.status_changed.emit(
@@ -195,6 +254,7 @@ class InferenceController(QObject):
 
     def shutdown(self):
         """Stop the controller and close its worker thread."""
+
         self.stop()
 
         self.inference_thread.quit()

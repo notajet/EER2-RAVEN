@@ -34,9 +34,9 @@ class WidebandWindow(QMainWindow):
 
         self.output_directory = None
 
-        # Keep this fixed so wideband captures always match
-        # the same history depth used in the live spectrogram.
-        self.frames_per_capture = 80
+        # Keep this fixed so wideband captures match
+        # the training-style spectrogram history depth.
+        self.frames_per_capture = 256
 
         # Reduced more aggressively so the lower panels are not squashed.
         self.stitched_display_height = 250
@@ -99,7 +99,9 @@ class WidebandWindow(QMainWindow):
         display_heading.setObjectName("panelHeading")
         display_layout.addWidget(display_heading)
 
-        self.image_label = QLabel("The stitched wideband spectrogram will appear here.")
+        self.image_label = QLabel(
+            "The stitched wideband spectrogram will appear here."
+        )
         self.image_label.setObjectName("stitchedImage")
         self.image_label.setAlignment(Qt.AlignCenter)
         self.image_label.setMinimumSize(1500, self.stitched_display_height)
@@ -156,7 +158,7 @@ class WidebandWindow(QMainWindow):
         self.step_size_input = QLineEdit("70")
         controls_layout.addWidget(self.step_size_input)
 
-        self.frames_note_label = QLabel("Frames per capture: 80 (fixed)")
+        self.frames_note_label = QLabel("Frames per capture: 256 (fixed)")
         self.frames_note_label.setObjectName("informationText")
         controls_layout.addWidget(self.frames_note_label)
 

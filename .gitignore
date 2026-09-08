@@ -9,9 +9,9 @@ prediction.json
 .env
 
 # Generated model files
-models/onnx/*.onnx
-models/tensorrt/*.engine
-models/tensorrt/*.plan
+#raven/models/onnx/*.onnx
+#raven/models/tensorrt/*.engine
+#raven/models/tensorrt/*.plan
 
 # Generated wideband outputs
 wideband_scans/

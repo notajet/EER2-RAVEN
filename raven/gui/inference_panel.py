@@ -49,8 +49,8 @@ class InferencePanel(QWidget):
         inference_status_heading.setObjectName("panelHeading")
         inference_status_layout.addWidget(inference_status_heading)
 
-        self.inference_mode_label = QLabel("Mode: Placeholder")
-        self.inference_model_label = QLabel("Model: RAVEN RF Detector medium-t1")
+        self.inference_mode_label = QLabel("Mode: Local TensorRT")
+        self.inference_model_label = QLabel("Model: RAVEN RF Detector (YOLO11n v3)")
         self.inference_state_label = QLabel("Inference: Idle")
         self.inference_confidence_label = QLabel("Highest Confidence: --")
         self.inference_count_label = QLabel("Detections: 0")
