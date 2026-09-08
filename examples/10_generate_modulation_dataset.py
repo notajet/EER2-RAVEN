@@ -15,6 +15,7 @@ MODULATIONS = [
     "8PSK",
     "16QAM",
     "64QAM",
+    "UNKNOWN",
 ]
 
 
@@ -107,12 +108,136 @@ def create_constellation(modulation):
     return constellation
 
 
+def generate_unknown_frame(
+        sample_count=1024,
+):
+    """Generate a frame that does not contain a known modulation."""
+
+    unknown_type = np.random.choice(
+        [
+            "noise",
+            "weak_signal",
+        ]
+    )
+
+    if unknown_type == "noise":
+
+        # Noise only
+        samples = (
+            np.random.randn(
+                sample_count
+            )
+            + 1j
+            * np.random.randn(
+                sample_count
+            )
+        )
+
+        noise_scale = np.random.uniform(
+            0.05,
+            0.5,
+        )
+
+        samples = (
+            samples
+            * noise_scale
+        )
+
+    else:
+
+        # Weak signal with random phase and frequency
+        sample_numbers = np.arange(
+            sample_count
+        )
+
+        frequency = np.random.uniform(
+            -0.05,
+            0.05,
+        )
+
+        phase = np.random.uniform(
+            0.0,
+            2.0 * np.pi,
+        )
+
+        signal = np.exp(
+            1j
+            * (
+                2.0
+                * np.pi
+                * frequency
+                * sample_numbers
+                + phase
+            )
+        )
+
+        signal_amplitude = np.random.uniform(
+            0.01,
+            0.15,
+        )
+
+        signal = (
+            signal
+            * signal_amplitude
+        )
+
+        noise = (
+            np.random.randn(
+                sample_count
+            )
+            + 1j
+            * np.random.randn(
+                sample_count
+            )
+        )
+
+        noise = (
+            noise
+            * np.random.uniform(
+                0.2,
+                0.8,
+            )
+        )
+
+        samples = (
+            signal
+            + noise
+        )
+
+    # Small random DC offset
+    dc_offset = (
+        np.random.uniform(
+            -0.05,
+            0.05,
+        )
+        + 1j
+        * np.random.uniform(
+            -0.05,
+            0.05,
+        )
+    )
+
+    samples = (
+        samples
+        + dc_offset
+    )
+
+    return samples.astype(
+        np.complex64
+    )
+
+
 def generate_frame(
         modulation,
         sample_count=1024,
         snr_db=10.0,
 ):
     """Generate one synthetic I/Q frame."""
+
+    if modulation == "UNKNOWN":
+        return generate_unknown_frame(
+            sample_count=sample_count
+        )
 
     constellation = create_constellation(
         modulation
@@ -221,16 +346,26 @@ def generate_dataset(
                 frames_per_class
         ):
 
-            # Pick a random SNR for each frame
-            snr_db = np.random.uniform(
-                minimum_snr,
-                maximum_snr,
-            )
+            if modulation == "UNKNOWN":
+
+                snr_db = None
+
+            else:
+
+                # Pick a random SNR for each known modulation frame
+                snr_db = np.random.uniform(
+                    minimum_snr,
+                    maximum_snr,
+                )
 
             samples = generate_frame(
                 modulation=modulation,
                 sample_count=sample_count,
-                snr_db=snr_db,
+                snr_db=(
+                    snr_db
+                    if snr_db is not None
+                    else 0.0
+                ),
             )
 
             file_name = "{}_{:05d}.npy".format(
@@ -252,7 +387,11 @@ def generate_dataset(
                 [
                     file_name,
                     modulation,
-                    snr_db,
+                    (
+                        snr_db
+                        if snr_db is not None
+                        else "N/A"
+                    ),
                     sample_count,
                 ]
             )
@@ -320,6 +459,12 @@ def generate_dataset(
         "SNR range: {:.1f} to {:.1f} dB".format(
             minimum_snr,
             maximum_snr,
+        )
+    )
+
+    print(
+        "Classes: {}".format(
+            len(MODULATIONS)
         )
     )
 

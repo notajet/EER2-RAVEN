@@ -233,7 +233,7 @@ def train_model():
         lr=0.001,
     )
 
-    epochs = 15
+    epochs = 10
 
     for epoch in range(epochs):
 
