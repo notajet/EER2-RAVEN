@@ -1,5 +1,13 @@
 """Generate a synthetic modulation dataset for RAVEN."""
 
+"""
+Use the following command to generate a dataset with 1000 frames per modulation type,
+
+python3 examples/10_generate_modulation_dataset.py \
+    --snr-min 100 \
+    --snr-max 100
+"""
+
 from __future__ import print_function
 
 import argparse
@@ -22,115 +30,85 @@ MODULATIONS = [
 def create_constellation(modulation):
     """Create the constellation points for a modulation type."""
 
+    # Define the ideal constellation points for each modulation type
     if modulation == "BPSK":
-        constellation = np.array(
-            [
-                -1.0 + 0.0j,
-                1.0 + 0.0j,
-            ]
-        )
+        constellation = np.array([
+            -1.0 + 0.0j,
+            1.0 + 0.0j,
+        ])
 
     elif modulation == "QPSK":
-        constellation = np.array(
-            [
-                1.0 + 1.0j,
-                1.0 - 1.0j,
-                -1.0 + 1.0j,
-                -1.0 - 1.0j,
-            ]
-        )
+        constellation = np.array([
+            1.0 + 1.0j,
+            1.0 - 1.0j,
+            -1.0 + 1.0j,
+            -1.0 - 1.0j,
+        ])
 
     elif modulation == "8PSK":
-        phases = np.arange(8) * (
-            2.0 * np.pi / 8.0
-        )
-
-        constellation = np.exp(
-            1j * phases
-        )
+        phases = np.arange(8) * (2.0 * np.pi / 8.0)
+        constellation = np.exp(1j * phases)
 
     elif modulation == "16QAM":
-        levels = np.array(
-            [
-                -3,
-                -1,
-                1,
-                3,
-            ]
-        )
+        levels = np.array([
+            -3,
+            -1,
+            1,
+            3,
+        ])
 
-        constellation = np.array(
-            [
-                complex(i_value, q_value)
-                for i_value in levels
-                for q_value in levels
-            ]
-        )
+        constellation = np.array([
+            complex(i_value, q_value)
+            for i_value in levels
+            for q_value in levels
+        ])
 
     elif modulation == "64QAM":
-        levels = np.array(
-            [
-                -7,
-                -5,
-                -3,
-                -1,
-                1,
-                3,
-                5,
-                7,
-            ]
-        )
+        levels = np.array([
+            -7,
+            -5,
+            -3,
+            -1,
+            1,
+            3,
+            5,
+            7,
+        ])
 
-        constellation = np.array(
-            [
-                complex(i_value, q_value)
-                for i_value in levels
-                for q_value in levels
-            ]
-        )
+        constellation = np.array([
+            complex(i_value, q_value)
+            for i_value in levels
+            for q_value in levels
+        ])
 
     else:
         raise ValueError(
-            "Unsupported modulation type: {}".format(
-                modulation
-            )
+            "Unsupported modulation type: {}".format(modulation)
         )
 
-    # Normalise average constellation power
+    # Normalise the average constellation power
     constellation = constellation / np.sqrt(
-        np.mean(
-            np.abs(
-                constellation
-            ) ** 2
-        )
+        np.mean(np.abs(constellation) ** 2)
     )
 
     return constellation
 
 
-def generate_unknown_frame(
-        sample_count=1024,
-):
+def generate_unknown_frame(sample_count=1024):
     """Generate a frame that does not contain a known modulation."""
 
-    unknown_type = np.random.choice(
-        [
-            "noise",
-            "weak_signal",
-        ]
-    )
+    # Randomly choose between noise or a weak unknown signal
+    unknown_type = np.random.choice([
+        "noise",
+        "weak_signal",
+    ])
 
     if unknown_type == "noise":
 
-        # Noise only
+        # Generate noise only
         samples = (
-            np.random.randn(
-                sample_count
-            )
-            + 1j
-            * np.random.randn(
-                sample_count
-            )
+            np.random.randn(sample_count)
+            + 1j * np.random.randn(sample_count)
         )
 
         noise_scale = np.random.uniform(
@@ -138,17 +116,12 @@ def generate_unknown_frame(
             0.5,
         )
 
-        samples = (
-            samples
-            * noise_scale
-        )
+        samples = samples * noise_scale
 
     else:
 
-        # Weak signal with random phase and frequency
-        sample_numbers = np.arange(
-            sample_count
-        )
+        # Generate a weak signal with random frequency and phase
+        sample_numbers = np.arange(sample_count)
 
         frequency = np.random.uniform(
             -0.05,
@@ -161,8 +134,7 @@ def generate_unknown_frame(
         )
 
         signal = np.exp(
-            1j
-            * (
+            1j * (
                 2.0
                 * np.pi
                 * frequency
@@ -176,35 +148,21 @@ def generate_unknown_frame(
             0.15,
         )
 
-        signal = (
-            signal
-            * signal_amplitude
-        )
+        signal = signal * signal_amplitude
 
         noise = (
-            np.random.randn(
-                sample_count
-            )
-            + 1j
-            * np.random.randn(
-                sample_count
-            )
+            np.random.randn(sample_count)
+            + 1j * np.random.randn(sample_count)
         )
 
-        noise = (
-            noise
-            * np.random.uniform(
-                0.2,
-                0.8,
-            )
+        noise = noise * np.random.uniform(
+            0.2,
+            0.8,
         )
 
-        samples = (
-            signal
-            + noise
-        )
+        samples = signal + noise
 
-    # Small random DC offset
+    # Add a small DC offset
     dc_offset = (
         np.random.uniform(
             -0.05,
@@ -217,23 +175,19 @@ def generate_unknown_frame(
         )
     )
 
-    samples = (
-        samples
-        + dc_offset
-    )
+    samples = samples + dc_offset
 
-    return samples.astype(
-        np.complex64
-    )
+    return samples.astype(np.complex64)
 
 
 def generate_frame(
-        modulation,
-        sample_count=1024,
-        snr_db=100.0,
+    modulation,
+    sample_count=1024,
+    snr_db=20.0,
 ):
     """Generate one synthetic I/Q frame."""
 
+    # UNKNOWN frames are generated separately
     if modulation == "UNKNOWN":
         return generate_unknown_frame(
             sample_count=sample_count
@@ -243,7 +197,7 @@ def generate_frame(
         modulation
     )
 
-    # Pick random symbols
+    # Pick random symbols from the constellation
     symbol_indexes = np.random.randint(
         0,
         len(constellation),
@@ -254,14 +208,12 @@ def generate_frame(
         symbol_indexes
     ]
 
-    # Work out signal power
+    # Calculate the signal power
     signal_power = np.mean(
-        np.abs(
-            samples
-        ) ** 2
+        np.abs(samples) ** 2
     )
 
-    # Convert SNR into noise power
+    # Calculate the noise power for the required SNR
     noise_power = (
         signal_power
         / (
@@ -275,37 +227,27 @@ def generate_frame(
     noise = np.sqrt(
         noise_power / 2.0
     ) * (
-        np.random.randn(
-            sample_count
-        )
-        + 1j
-        * np.random.randn(
-            sample_count
-        )
+        np.random.randn(sample_count)
+        + 1j * np.random.randn(sample_count)
     )
 
     samples = samples + noise
 
-    return samples.astype(
-        np.complex64
-    )
+    return samples.astype(np.complex64)
 
 
 def generate_dataset(
-        output_folder,
-        frames_per_class,
-        sample_count,
-        minimum_snr,
-        maximum_snr,
+    output_folder,
+    frames_per_class,
+    sample_count,
+    minimum_snr,
+    maximum_snr,
 ):
     """Generate and save the modulation dataset."""
 
-    if not os.path.exists(
-        output_folder
-    ):
-        os.makedirs(
-            output_folder
-        )
+    # Create the main output folder if it does not exist
+    if not os.path.exists(output_folder):
+        os.makedirs(output_folder)
 
     metadata_path = os.path.join(
         output_folder,
@@ -321,6 +263,7 @@ def generate_dataset(
 
     generated_frames = 0
 
+    # Generate each modulation class separately
     for modulation in MODULATIONS:
 
         print("")
@@ -335,24 +278,20 @@ def generate_dataset(
             modulation,
         )
 
-        if not os.path.exists(
-            modulation_folder
-        ):
-            os.makedirs(
-                modulation_folder
-            )
+        if not os.path.exists(modulation_folder):
+            os.makedirs(modulation_folder)
 
+        # Generate the requested number of frames
         for frame_number in range(
-                frames_per_class
+            frames_per_class
         ):
 
             if modulation == "UNKNOWN":
-
                 snr_db = None
 
             else:
 
-                # Pick a random SNR for each known modulation frame
+                # Pick a random SNR for each known frame
                 snr_db = np.random.uniform(
                     minimum_snr,
                     maximum_snr,
@@ -383,18 +322,16 @@ def generate_dataset(
                 samples,
             )
 
-            metadata_rows.append(
-                [
-                    file_name,
-                    modulation,
-                    (
-                        snr_db
-                        if snr_db is not None
-                        else "N/A"
-                    ),
-                    sample_count,
-                ]
-            )
+            metadata_rows.append([
+                file_name,
+                modulation,
+                (
+                    snr_db
+                    if snr_db is not None
+                    else "N/A"
+                ),
+                sample_count,
+            ])
 
             generated_frames += 1
 
@@ -410,7 +347,7 @@ def generate_dataset(
                     )
                 )
 
-    # Save information about every generated frame
+    # Save the dataset information to a CSV file
     with open(
         metadata_path,
         "w",
@@ -420,14 +357,12 @@ def generate_dataset(
             metadata_file
         )
 
-        writer.writerow(
-            [
-                "file_name",
-                "modulation",
-                "snr_db",
-                "sample_count",
-            ]
-        )
+        writer.writerow([
+            "file_name",
+            "modulation",
+            "snr_db",
+            "sample_count",
+        ])
 
         writer.writerows(
             metadata_rows
@@ -478,6 +413,7 @@ def generate_dataset(
 def main():
     """Run the dataset generator."""
 
+    # Set up command line arguments
     parser = argparse.ArgumentParser(
         description=(
             "Generate synthetic I/Q data "
@@ -521,6 +457,7 @@ def main():
 
     args = parser.parse_args()
 
+    # Generate the full dataset
     generate_dataset(
         output_folder=args.output,
         frames_per_class=args.frames,
