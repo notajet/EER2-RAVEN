@@ -230,7 +230,7 @@ def generate_unknown_frame(
 def generate_frame(
         modulation,
         sample_count=1024,
-        snr_db=10.0,
+        snr_db=100.0,
 ):
     """Generate one synthetic I/Q frame."""
 
