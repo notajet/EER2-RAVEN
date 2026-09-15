@@ -27,8 +27,9 @@ from gui.diagnostics_panel import DiagnosticsPanel
 from gui.inference_panel import InferencePanel
 from inference.inference_controller import InferenceController
 
-# Second window
+# Secondary windows
 from gui.wideband_window import WidebandWindow
+from gui.modulation_window import ModulationWindow
 
 
 class MainWindow(QMainWindow):
@@ -141,6 +142,14 @@ class MainWindow(QMainWindow):
             self.wideband_button
         )
 
+        self.modulation_button = QPushButton(
+            "Modulation Recognition"
+        )
+
+        controls_layout.addWidget(
+            self.modulation_button
+        )
+
         self.status_label = QLabel(
             "Status: Idle"
         )
@@ -238,6 +247,11 @@ class MainWindow(QMainWindow):
         ###============================================
 
         ###============================================
+        # Set up the modulation recognition window
+        self.modulation_window = ModulationWindow()
+        ###============================================
+
+        ###============================================
         # Set up background inference
         self.inference_controller = InferenceController(
             inference_interval_ms=3000
@@ -271,6 +285,10 @@ class MainWindow(QMainWindow):
 
         self.wideband_button.clicked.connect(
             self.open_wideband_window
+        )
+
+        self.modulation_button.clicked.connect(
+            self.open_modulation_window
         )
 
         self.frequency_input.returnPressed.connect(
@@ -594,6 +612,12 @@ class MainWindow(QMainWindow):
             )
         )
 
+        # Send the latest classification and I/Q samples
+        # to the separate modulation recognition window.
+        self.modulation_window.update_result(
+            result
+        )
+
 
     def handle_inference_status(self, status):
         """Update the GUI using the current inference state."""
@@ -772,6 +796,14 @@ class MainWindow(QMainWindow):
         self.wideband_window.show()
         self.wideband_window.raise_()
         self.wideband_window.activateWindow()
+
+
+    def open_modulation_window(self):
+        """Open the live modulation recognition window."""
+
+        self.modulation_window.show()
+        self.modulation_window.raise_()
+        self.modulation_window.activateWindow()
 
 
     def closeEvent(self, event):

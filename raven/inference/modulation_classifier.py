@@ -213,4 +213,8 @@ class ModulationClassifier:
             "confidence": float(
                 confidence.item()
             ),
+
+            # Include the same processed I/Q block used by
+            # the model so the GUI can plot the constellation.
+            "iq_samples": samples.copy(),
         }
