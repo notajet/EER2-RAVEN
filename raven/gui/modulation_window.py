@@ -7,6 +7,7 @@ from collections import deque
 import numpy as np
 
 from PyQt5.QtCore import Qt
+
 from PyQt5.QtWidgets import (
     QFrame,
     QGridLayout,
@@ -18,7 +19,10 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg
+from matplotlib.backends.backend_qt5agg import (
+    FigureCanvasQTAgg
+)
+
 from matplotlib.figure import Figure
 
 
@@ -119,7 +123,7 @@ class ModulationWindow(QMainWindow):
         )
 
         constellation_title = QLabel(
-            "LIVE I/Q CONSTELLATION"
+            "ISOLATED SIGNAL I/Q CONSTELLATION"
         )
 
         constellation_title.setStyleSheet(
@@ -150,7 +154,9 @@ class ModulationWindow(QMainWindow):
         )
 
         self.constellation_axis = (
-            self.figure.add_subplot(111)
+            self.figure.add_subplot(
+                111
+            )
         )
 
         self.setup_constellation_axis()
@@ -238,12 +244,28 @@ class ModulationWindow(QMainWindow):
             "Confidence: --"
         )
 
+        self.signal_label = QLabel(
+            "Signal: --"
+        )
+
+        self.frequency_label = QLabel(
+            "Centre Frequency: --"
+        )
+
+        self.bandwidth_label = QLabel(
+            "Bandwidth: --"
+        )
+
+        self.detector_confidence_label = QLabel(
+            "Detector Confidence: --"
+        )
+
         self.model_label = QLabel(
             "Model: Modulation CNN"
         )
 
         self.input_label = QLabel(
-            "Input: 1024 complex I/Q samples"
+            "Input: 1024 isolated complex I/Q samples"
         )
 
         self.status_label = QLabel(
@@ -252,6 +274,10 @@ class ModulationWindow(QMainWindow):
 
         information_labels = [
             self.confidence_label,
+            self.signal_label,
+            self.frequency_label,
+            self.bandwidth_label,
+            self.detector_confidence_label,
             self.model_label,
             self.input_label,
             self.status_label,
@@ -267,6 +293,10 @@ class ModulationWindow(QMainWindow):
                     padding: 4px;
                 }
                 """
+            )
+
+            label.setWordWrap(
+                True
             )
 
             classification_layout.addWidget(
@@ -392,7 +422,7 @@ class ModulationWindow(QMainWindow):
         self.constellation_axis.clear()
 
         self.constellation_axis.set_title(
-            "1024-Sample I/Q Block"
+            "Isolated 1024-Sample I/Q Block"
         )
 
         self.constellation_axis.set_xlabel(
@@ -445,6 +475,31 @@ class ModulationWindow(QMainWindow):
             0.0,
         )
 
+        signal_class = result.get(
+            "signal_class",
+            "--",
+        )
+
+        centre_frequency_mhz = (
+            result.get(
+                "centre_frequency_mhz"
+            )
+        )
+
+        bandwidth_mhz = result.get(
+            "bandwidth_mhz"
+        )
+
+        detector_confidence = (
+            result.get(
+                "detector_confidence"
+            )
+        )
+
+        # --------------------------------------------------
+        # Update modulation result
+        # --------------------------------------------------
+
         self.modulation_label.setText(
             modulation
         )
@@ -455,11 +510,62 @@ class ModulationWindow(QMainWindow):
             )
         )
 
+        self.signal_label.setText(
+            "Signal: {}".format(
+                signal_class
+            )
+        )
+
+        if centre_frequency_mhz is not None:
+
+            self.frequency_label.setText(
+                "Centre Frequency: {:.1f} MHz".format(
+                    centre_frequency_mhz
+                )
+            )
+
+        else:
+
+            self.frequency_label.setText(
+                "Centre Frequency: --"
+            )
+
+        if bandwidth_mhz is not None:
+
+            self.bandwidth_label.setText(
+                "Bandwidth: {:.1f} MHz".format(
+                    bandwidth_mhz
+                )
+            )
+
+        else:
+
+            self.bandwidth_label.setText(
+                "Bandwidth: --"
+            )
+
+        if detector_confidence is not None:
+
+            self.detector_confidence_label.setText(
+                "Detector Confidence: {:.0%}".format(
+                    detector_confidence
+                )
+            )
+
+        else:
+
+            self.detector_confidence_label.setText(
+                "Detector Confidence: --"
+            )
+
         self.status_label.setText(
             "Status: Active"
         )
 
+        # --------------------------------------------------
         # Add newest result to history
+        # --------------------------------------------------
+
         self.history.appendleft(
             (
                 modulation,
@@ -469,7 +575,10 @@ class ModulationWindow(QMainWindow):
 
         history_lines = []
 
-        for history_modulation, history_confidence in self.history:
+        for (
+            history_modulation,
+            history_confidence,
+        ) in self.history:
 
             history_lines.append(
                 "{:<10} {:>6.1f}%".format(
@@ -483,6 +592,10 @@ class ModulationWindow(QMainWindow):
                 history_lines
             )
         )
+
+        # --------------------------------------------------
+        # Update isolated I/Q constellation
+        # --------------------------------------------------
 
         iq_samples = result.get(
             "iq_samples"
@@ -548,11 +661,13 @@ class ModulationWindow(QMainWindow):
                     samples.real
                 )
             ),
+
             np.max(
                 np.abs(
                     samples.imag
                 )
             ),
+
             1.5,
         )
 
