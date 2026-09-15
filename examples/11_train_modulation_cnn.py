@@ -17,6 +17,7 @@ MODULATIONS = [
     "8PSK",
     "16QAM",
     "64QAM",
+    "UNKNOWN",
 ]
 
 
@@ -70,7 +71,10 @@ class ModulationDataset(Dataset):
 
         return (
             torch.from_numpy(iq_data),
-            torch.tensor(label, dtype=torch.long),
+            torch.tensor(
+                label,
+                dtype=torch.long,
+            ),
         )
 
 
@@ -78,7 +82,10 @@ class ModulationCNN(nn.Module):
 
     def __init__(self):
 
-        super(ModulationCNN, self).__init__()
+        super(
+            ModulationCNN,
+            self,
+        ).__init__()
 
         self.features = nn.Sequential(
 
@@ -88,8 +95,12 @@ class ModulationCNN(nn.Module):
                 kernel_size=7,
                 padding=3,
             ),
+
             nn.ReLU(),
-            nn.MaxPool1d(2),
+
+            nn.MaxPool1d(
+                2
+            ),
 
             nn.Conv1d(
                 32,
@@ -97,8 +108,12 @@ class ModulationCNN(nn.Module):
                 kernel_size=5,
                 padding=2,
             ),
+
             nn.ReLU(),
-            nn.MaxPool1d(2),
+
+            nn.MaxPool1d(
+                2
+            ),
 
             nn.Conv1d(
                 64,
@@ -106,8 +121,12 @@ class ModulationCNN(nn.Module):
                 kernel_size=3,
                 padding=1,
             ),
+
             nn.ReLU(),
-            nn.MaxPool1d(2),
+
+            nn.MaxPool1d(
+                2
+            ),
         )
 
         self.classifier = nn.Sequential(
@@ -120,7 +139,10 @@ class ModulationCNN(nn.Module):
             ),
 
             nn.ReLU(),
-            nn.Dropout(0.3),
+
+            nn.Dropout(
+                0.3
+            ),
 
             nn.Linear(
                 256,
@@ -130,8 +152,13 @@ class ModulationCNN(nn.Module):
 
     def forward(self, x):
 
-        x = self.features(x)
-        x = self.classifier(x)
+        x = self.features(
+            x
+        )
+
+        x = self.classifier(
+            x
+        )
 
         return x
 
@@ -150,10 +177,17 @@ def get_accuracy(
 
         for inputs, labels in data_loader:
 
-            inputs = inputs.to(device)
-            labels = labels.to(device)
+            inputs = inputs.to(
+                device
+            )
 
-            outputs = model(inputs)
+            labels = labels.to(
+                device
+            )
+
+            outputs = model(
+                inputs
+            )
 
             predictions = torch.argmax(
                 outputs,
@@ -164,9 +198,15 @@ def get_accuracy(
                 predictions == labels
             ).sum().item()
 
-            total += labels.size(0)
+            total += labels.size(
+                0
+            )
 
-    return 100.0 * correct / total
+    return (
+        100.0
+        * correct
+        / total
+    )
 
 
 def train_model():
@@ -176,9 +216,14 @@ def train_model():
     print("-----------------------------")
 
     if torch.cuda.is_available():
-        device = torch.device("cuda")
+        device = torch.device(
+            "cuda"
+        )
+
     else:
-        device = torch.device("cpu")
+        device = torch.device(
+            "cpu"
+        )
 
     print(
         "Training device: {}".format(
@@ -194,9 +239,24 @@ def train_model():
         )
     )
 
+    print(
+        "Classes: {}".format(
+            len(MODULATIONS)
+        )
+    )
+
+    print(
+        "Modulations: {}".format(
+            ", ".join(
+                MODULATIONS
+            )
+        )
+    )
+
     # 80% training, 20% validation
     training_size = int(
-        0.8 * len(dataset)
+        0.8
+        * len(dataset)
     )
 
     validation_size = (
@@ -224,7 +284,9 @@ def train_model():
         shuffle=False,
     )
 
-    model = ModulationCNN().to(device)
+    model = ModulationCNN().to(
+        device
+    )
 
     loss_function = nn.CrossEntropyLoss()
 
@@ -235,7 +297,9 @@ def train_model():
 
     epochs = 10
 
-    for epoch in range(epochs):
+    for epoch in range(
+        epochs
+    ):
 
         model.train()
 
@@ -243,12 +307,19 @@ def train_model():
 
         for inputs, labels in training_loader:
 
-            inputs = inputs.to(device)
-            labels = labels.to(device)
+            inputs = inputs.to(
+                device
+            )
+
+            labels = labels.to(
+                device
+            )
 
             optimiser.zero_grad()
 
-            outputs = model(inputs)
+            outputs = model(
+                inputs
+            )
 
             loss = loss_function(
                 outputs,
@@ -256,6 +327,7 @@ def train_model():
             )
 
             loss.backward()
+
             optimiser.step()
 
             running_loss += loss.item()
@@ -276,16 +348,24 @@ def train_model():
             "Epoch {}/{} | Loss: {:.4f} | Train: {:.2f}% | Validation: {:.2f}%".format(
                 epoch + 1,
                 epochs,
-                running_loss / len(training_loader),
+                running_loss / len(
+                    training_loader
+                ),
                 training_accuracy,
                 validation_accuracy,
             )
         )
 
-    model_folder = "raven/models/modulation"
+    model_folder = (
+        "raven/models/modulation"
+    )
 
-    if not os.path.exists(model_folder):
-        os.makedirs(model_folder)
+    if not os.path.exists(
+        model_folder
+    ):
+        os.makedirs(
+            model_folder
+        )
 
     model_path = os.path.join(
         model_folder,
