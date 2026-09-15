@@ -13,6 +13,7 @@ MODULATIONS = [
     "8PSK",
     "16QAM",
     "64QAM",
+    "UNKNOWN",
 ]
 
 
@@ -72,8 +73,13 @@ class ModulationCNN(nn.Module):
 
     def forward(self, x):
 
-        x = self.features(x)
-        x = self.classifier(x)
+        x = self.features(
+            x
+        )
+
+        x = self.classifier(
+            x
+        )
 
         return x
 
@@ -86,9 +92,14 @@ class ModulationClassifier:
     ):
 
         if torch.cuda.is_available():
-            self.device = torch.device("cuda")
+            self.device = torch.device(
+                "cuda"
+            )
+
         else:
-            self.device = torch.device("cpu")
+            self.device = torch.device(
+                "cpu"
+            )
 
         print(
             "Loading modulation model on {}".format(
@@ -111,7 +122,11 @@ class ModulationClassifier:
 
         self.model.eval()
 
-    def predict(self, samples):
+
+    def predict(
+        self,
+        samples,
+    ):
         """Predict modulation from 1024 complex I/Q samples."""
 
         samples = np.asarray(
@@ -119,25 +134,36 @@ class ModulationClassifier:
             dtype=np.complex64,
         )
 
-        # Model currently expects exactly 1024 samples
+        # Model expects exactly 1024 samples
         if len(samples) < 1024:
             return None
 
-        samples = samples[:1024]
+        samples = samples[
+            :1024
+        ]
 
         # Remove DC offset
-        samples = samples - np.mean(
+        samples = (
             samples
+            - np.mean(
+                samples
+            )
         )
 
         # Normalise power
         power = np.mean(
-            np.abs(samples) ** 2
+            np.abs(
+                samples
+            ) ** 2
         )
 
         if power > 0:
-            samples = samples / np.sqrt(
-                power
+
+            samples = (
+                samples
+                / np.sqrt(
+                    power
+                )
             )
 
         # Split complex samples into I and Q channels
@@ -151,7 +177,7 @@ class ModulationClassifier:
             np.float32
         )
 
-        # Add batch dimension:
+        # Add batch dimension
         # [2, 1024] -> [1, 2, 1024]
         input_tensor = torch.from_numpy(
             iq_data
@@ -183,6 +209,7 @@ class ModulationClassifier:
             "modulation": MODULATIONS[
                 class_index
             ],
+
             "confidence": float(
                 confidence.item()
             ),
