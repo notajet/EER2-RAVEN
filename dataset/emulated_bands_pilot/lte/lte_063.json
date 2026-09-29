@@ -1,0 +1,25 @@
+{
+  "source": "offline_emulation",
+  "label": "lte",
+  "standards_compliant": false,
+  "description": "10 MHz-class OFDM with LTE-inspired pilot spacing and symbol schedule; not LTE compliant",
+  "centre_frequency_mhz": 780.0,
+  "sample_rate_msps": 31.25,
+  "visible_frequency_mhz": [
+    764.375,
+    795.625
+  ],
+  "fft_size": 2048,
+  "active_carriers": 600,
+  "cyclic_prefix_samples": 144,
+  "pilot_schedule": "comb every 6 carriers in symbols 0,4,7,11 of 14; periodic reference symbol every 140 symbols",
+  "signal_offset_mhz": -0.050160633187671166,
+  "snr_db": 15.29850155540149,
+  "seed": 7264,
+  "cyclic_prefix_correlation": 0.9434694506624643,
+  "spectrogram_shape": [
+    64,
+    512
+  ],
+  "image_normalisation": "individual 2nd to 98th percentile"
+}

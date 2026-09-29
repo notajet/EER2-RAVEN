@@ -1,0 +1,25 @@
+{
+  "source": "offline_emulation",
+  "label": "dvbt",
+  "standards_compliant": false,
+  "description": "7 MHz 2K-like OFDM with DVB-T-inspired continual and scattered pilots; not DVB-T compliant",
+  "centre_frequency_mhz": 600.0,
+  "sample_rate_msps": 31.25,
+  "visible_frequency_mhz": [
+    584.375,
+    615.625
+  ],
+  "fft_size": 8000,
+  "active_carriers": 1705,
+  "cyclic_prefix_samples": 250,
+  "pilot_schedule": "45 continual; scattered every 12 carriers shifting by 3 per symbol",
+  "signal_offset_mhz": -0.6094104969415284,
+  "snr_db": 15.244641843783878,
+  "seed": 17224,
+  "cyclic_prefix_correlation": 0.9731727228416764,
+  "spectrogram_shape": [
+    64,
+    512
+  ],
+  "image_normalisation": "individual 2nd to 98th percentile"
+}
