@@ -136,7 +136,8 @@ class AirReceiver:
             )
         )
 
-        # Save the latest samples for modulation recognition
+        # Save the complete latest sample block.
+        # This is used later to isolate individual detected signals.
         self.latest_iq_samples = complex_samples.astype(
             np.complex64
         )
@@ -209,12 +210,17 @@ class AirReceiver:
 
     def get_iq_samples(
         self,
-        sample_count=1024,
+        sample_count=None,
     ):
-        """Return the latest I/Q samples for modulation recognition."""
+        """Return the latest I/Q sample block."""
 
         if self.latest_iq_samples is None:
             return None
+
+        # No sample count means return the complete latest block
+        if sample_count is None:
+
+            return self.latest_iq_samples.copy()
 
         if len(
             self.latest_iq_samples
@@ -224,6 +230,219 @@ class AirReceiver:
         return self.latest_iq_samples[
             :sample_count
         ].copy()
+
+    def get_signal_iq(
+        self,
+        centre_frequency_mhz,
+        bandwidth_mhz,
+        sample_count=1024,
+        samples=None,
+    ):
+        """Isolate one detected RF signal from a captured I/Q block."""
+
+        # Use a supplied snapshot where possible so the samples
+        # correspond as closely as possible to the detector result.
+        if samples is None:
+
+            samples = self.latest_iq_samples
+
+        if samples is None:
+            return None
+
+        samples = np.asarray(
+            samples,
+            dtype=np.complex64,
+        )
+
+        if len(samples) < sample_count:
+            return None
+
+        if bandwidth_mhz <= 0:
+            return None
+
+        detected_centre_hz = (
+            float(
+                centre_frequency_mhz
+            )
+            * 1e6
+        )
+
+        detected_bandwidth_hz = (
+            float(
+                bandwidth_mhz
+            )
+            * 1e6
+        )
+
+        # Calculate how far the detected signal is from
+        # the SDR receiver centre frequency.
+        frequency_offset_hz = (
+            detected_centre_hz
+            - self.centre_frequency
+        )
+
+        nyquist_frequency = (
+            self.sample_rate
+            / 2.0
+        )
+
+        # Detection lies outside the current SDR capture
+        if abs(
+            frequency_offset_hz
+        ) >= nyquist_frequency:
+
+            return None
+
+        number_of_samples = len(
+            samples
+        )
+
+        frequency_bins = np.fft.fftfreq(
+            number_of_samples,
+            d=1.0 / self.sample_rate,
+        )
+
+        spectrum = np.fft.fft(
+            samples
+        )
+
+        # Select the part of the spectrum belonging to
+        # the detected signal.
+        half_bandwidth_hz = (
+            detected_bandwidth_hz
+            / 2.0
+        )
+
+        # Keep a small transition region rather than
+        # using an abrupt rectangular frequency filter.
+        passband_hz = (
+            half_bandwidth_hz
+            * 0.90
+        )
+
+        stopband_hz = (
+            half_bandwidth_hz
+            * 1.05
+        )
+
+        distance_from_signal = np.abs(
+            frequency_bins
+            - frequency_offset_hz
+        )
+
+        frequency_mask = np.zeros(
+            number_of_samples,
+            dtype=np.float32,
+        )
+
+        # Full-strength passband
+        frequency_mask[
+            distance_from_signal
+            <= passband_hz
+        ] = 1.0
+
+        # Smooth transition between passband and stopband
+        transition_indices = (
+            (
+                distance_from_signal
+                > passband_hz
+            )
+            & (
+                distance_from_signal
+                < stopband_hz
+            )
+        )
+
+        transition_width = (
+            stopband_hz
+            - passband_hz
+        )
+
+        if transition_width > 0:
+
+            transition_position = (
+                (
+                    distance_from_signal[
+                        transition_indices
+                    ]
+                    - passband_hz
+                )
+                / transition_width
+            )
+
+            frequency_mask[
+                transition_indices
+            ] = (
+                0.5
+                * (
+                    1.0
+                    + np.cos(
+                        np.pi
+                        * transition_position
+                    )
+                )
+            )
+
+        filtered_spectrum = (
+            spectrum
+            * frequency_mask
+        )
+
+        filtered_samples = np.fft.ifft(
+            filtered_spectrum
+        )
+
+        # Shift the detected signal down to baseband.
+        # After this its centre frequency is approximately 0 Hz.
+        sample_indices = np.arange(
+            number_of_samples,
+            dtype=np.float32,
+        )
+
+        baseband_shift = np.exp(
+            -1j
+            * 2.0
+            * np.pi
+            * frequency_offset_hz
+            * sample_indices
+            / self.sample_rate
+        )
+
+        baseband_samples = (
+            filtered_samples
+            * baseband_shift
+        )
+
+        # Remove any remaining DC component
+        baseband_samples = (
+            baseband_samples
+            - np.mean(
+                baseband_samples
+            )
+        )
+
+        # Take samples from the middle of the block.
+        # This avoids favouring either end of the FFT-filtered block.
+        start_index = int(
+            (
+                len(baseband_samples)
+                - sample_count
+            )
+            / 2
+        )
+
+        stop_index = (
+            start_index
+            + sample_count
+        )
+
+        isolated_samples = baseband_samples[
+            start_index:stop_index
+        ]
+
+        return isolated_samples.astype(
+            np.complex64
+        )
 
     def stop(self):
         """Close the active receiver stream and release resources."""

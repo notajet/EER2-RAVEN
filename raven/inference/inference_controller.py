@@ -42,6 +42,10 @@ class InferenceController(QObject):
         self.latest_frequency_range = None
         self.latest_iq_samples = None
 
+        # Snapshot of the I/Q block present when
+        # the current detector inference was requested.
+        self.pending_iq_samples = None
+
         self.spectrogram_ready = False
         self.inference_busy = False
 
@@ -102,7 +106,7 @@ class InferenceController(QObject):
         spectrogram_ready,
         iq_samples=None,
     ):
-        """Store the latest spectrogram and I/Q data."""
+        """Store the latest spectrogram and full I/Q data."""
 
         if model_image is None:
             self.latest_model_image = None
@@ -119,7 +123,7 @@ class InferenceController(QObject):
             spectrogram_ready
         )
 
-        # Store the latest I/Q samples
+        # Store the complete latest I/Q block
         if iq_samples is None:
             self.latest_iq_samples = None
 
@@ -145,6 +149,7 @@ class InferenceController(QObject):
         self.latest_model_image = None
         self.latest_frequency_range = None
         self.latest_iq_samples = None
+        self.pending_iq_samples = None
 
         self.spectrogram_ready = False
         self.inference_busy = False
@@ -155,7 +160,7 @@ class InferenceController(QObject):
 
 
     def request_model_inference(self):
-        """Run the RF detector and modulation classifier."""
+        """Run the RF detector."""
 
         if self.inference_busy:
             return
@@ -171,52 +176,103 @@ class InferenceController(QObject):
 
         request = {
             "image": self.latest_model_image.copy(),
+
             "start_frequency_mhz": (
                 self.latest_frequency_range[0]
             ),
+
             "stop_frequency_mhz": (
                 self.latest_frequency_range[1]
             ),
         }
 
+        # Save the I/Q block present when this
+        # detector request was made.
+        if self.latest_iq_samples is None:
+
+            self.pending_iq_samples = None
+
+        else:
+
+            self.pending_iq_samples = (
+                self.latest_iq_samples.copy()
+            )
+
         self.inference_busy = True
 
-        # Run the existing TensorRT RF detector
+        # Run the TensorRT RF detector first.
+        # Modulation classification happens after a
+        # detected signal has been isolated.
         self.request_inference.emit(
             request
         )
 
-        # Run modulation recognition using the latest I/Q samples
-        if self.latest_iq_samples is not None:
 
-            try:
+    def classify_signal(
+        self,
+        iq_samples,
+        signal_information=None,
+    ):
+        """Classify an isolated detected signal."""
 
-                modulation_result = (
-                    self.modulation_classifier.predict(
-                        self.latest_iq_samples
-                    )
+        if iq_samples is None:
+            return
+
+        try:
+
+            modulation_result = (
+                self.modulation_classifier.predict(
+                    iq_samples
+                )
+            )
+
+            if modulation_result is None:
+                return
+
+            # Add information from the RF detector to
+            # the modulation result for the GUI.
+            if signal_information is not None:
+
+                modulation_result.update(
+                    signal_information
                 )
 
-                if modulation_result is not None:
+            self.modulation_ready.emit(
+                modulation_result
+            )
 
-                    self.modulation_ready.emit(
-                        modulation_result
-                    )
+        except Exception as error:
 
-            except Exception as error:
-
-                print(
-                    "Modulation inference error: {}".format(
-                        error
-                    )
+            print(
+                "Modulation inference error: {}".format(
+                    error
                 )
+            )
 
 
     def handle_detections(self, result):
         """Forward completed detections to the main application."""
 
-        self.detections_ready.emit(
+        # Attach the I/Q snapshot that was present
+        # when the detector inference was requested.
+        result_with_iq = dict(
             result
+        )
+
+        if self.pending_iq_samples is not None:
+
+            result_with_iq[
+                "iq_samples"
+            ] = self.pending_iq_samples.copy()
+
+        else:
+
+            result_with_iq[
+                "iq_samples"
+            ] = None
+
+        self.detections_ready.emit(
+            result_with_iq
         )
 
         self.status_changed.emit(

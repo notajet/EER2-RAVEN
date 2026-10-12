@@ -27,8 +27,9 @@ from gui.diagnostics_panel import DiagnosticsPanel
 from gui.inference_panel import InferencePanel
 from inference.inference_controller import InferenceController
 
-# Second window
+# Secondary windows
 from gui.wideband_window import WidebandWindow
+from gui.modulation_window import ModulationWindow
 
 
 class MainWindow(QMainWindow):
@@ -52,23 +53,42 @@ class MainWindow(QMainWindow):
         title_frame.setObjectName("titleFrame")
 
         title_layout = QHBoxLayout(title_frame)
-        title_layout.setContentsMargins(16, 10, 16, 10)
+        title_layout.setContentsMargins(
+            16,
+            10,
+            16,
+            10,
+        )
 
         title = QLabel(
             "RAVEN — Edge-Based Cognitive RF System"
         )
-        title.setObjectName("mainTitle")
-        title_layout.addWidget(title)
+
+        title.setObjectName(
+            "mainTitle"
+        )
+
+        title_layout.addWidget(
+            title
+        )
 
         device_title = QLabel(
             "Deepwave AIR7201-B"
         )
-        device_title.setObjectName("deviceTitle")
-        title_layout.addWidget(device_title)
+
+        device_title.setObjectName(
+            "deviceTitle"
+        )
+
+        title_layout.addWidget(
+            device_title
+        )
 
         title_layout.addStretch()
 
-        layout.addWidget(title_frame)
+        layout.addWidget(
+            title_frame
+        )
 
         content_layout = QHBoxLayout()
         content_layout.setSpacing(8)
@@ -77,10 +97,17 @@ class MainWindow(QMainWindow):
         ###============================================
         # Add the scan controls to the left side
         controls_frame = QFrame()
-        controls_frame.setObjectName("panelFrame")
-        controls_frame.setMaximumWidth(290)
+        controls_frame.setObjectName(
+            "panelFrame"
+        )
 
-        controls_layout = QVBoxLayout(controls_frame)
+        controls_frame.setMaximumWidth(
+            290
+        )
+
+        controls_layout = QVBoxLayout(
+            controls_frame
+        )
 
         controls_layout.setContentsMargins(
             14,
@@ -89,41 +116,65 @@ class MainWindow(QMainWindow):
             14,
         )
 
-        controls_layout.setSpacing(8)
+        controls_layout.setSpacing(
+            8
+        )
 
         controls_heading = QLabel(
             "SCAN CONTROL"
         )
+
         controls_heading.setObjectName(
             "panelHeading"
         )
+
         controls_layout.addWidget(
             controls_heading
         )
 
         controls_layout.addWidget(
-            QLabel("Centre Frequency (MHz)")
+            QLabel(
+                "Centre Frequency (MHz)"
+            )
         )
 
         self.frequency_input = QLineEdit()
-        self.frequency_input.setText("2442")
+
+        self.frequency_input.setText(
+            "2442"
+        )
+
         controls_layout.addWidget(
             self.frequency_input
         )
 
         controls_layout.addWidget(
-            QLabel("Sample Rate (MS/s)")
+            QLabel(
+                "Sample Rate (MS/s)"
+            )
         )
 
         self.sample_rate_input = QLineEdit()
-        self.sample_rate_input.setText("100")
+
+        self.sample_rate_input.setText(
+            "100"
+        )
+
         controls_layout.addWidget(
             self.sample_rate_input
         )
 
-        self.start_button = QPushButton("▶ Start")
-        self.stop_button = QPushButton("■ Stop")
-        self.stop_button.setObjectName("stopButton")
+        self.start_button = QPushButton(
+            "▶ Start"
+        )
+
+        self.stop_button = QPushButton(
+            "■ Stop"
+        )
+
+        self.stop_button.setObjectName(
+            "stopButton"
+        )
 
         controls_layout.addWidget(
             self.start_button
@@ -141,13 +192,25 @@ class MainWindow(QMainWindow):
             self.wideband_button
         )
 
+        self.modulation_button = QPushButton(
+            "Modulation Recognition"
+        )
+
+        controls_layout.addWidget(
+            self.modulation_button
+        )
+
         self.status_label = QLabel(
             "Status: Idle"
         )
+
         self.status_label.setObjectName(
             "statusLabel"
         )
-        self.status_label.setWordWrap(True)
+
+        self.status_label.setWordWrap(
+            True
+        )
 
         controls_layout.addWidget(
             self.status_label
@@ -163,9 +226,14 @@ class MainWindow(QMainWindow):
         ###============================================
         # Add the spectrum widget to the layout
         display_frame = QFrame()
-        display_frame.setObjectName("panelFrame")
 
-        display_layout = QVBoxLayout(display_frame)
+        display_frame.setObjectName(
+            "panelFrame"
+        )
+
+        display_layout = QVBoxLayout(
+            display_frame
+        )
 
         display_layout.setContentsMargins(
             8,
@@ -174,15 +242,23 @@ class MainWindow(QMainWindow):
             8,
         )
 
-        display_layout.setSpacing(4)
+        display_layout.setSpacing(
+            4
+        )
 
-        self.spectrum_widget = SpectrumWidget()
+        self.spectrum_widget = (
+            SpectrumWidget()
+        )
+
         display_layout.addWidget(
             self.spectrum_widget,
             1,
         )
 
-        self.spectrogram_widget = SpectrogramWidget()
+        self.spectrogram_widget = (
+            SpectrogramWidget()
+        )
+
         display_layout.addWidget(
             self.spectrogram_widget,
             1,
@@ -195,12 +271,15 @@ class MainWindow(QMainWindow):
 
         self.receiver = None
 
-        self.spectrogram_buffer = SpectrogramBuffer(
-            history_size=256,
-            frequency_bins=512,
+        self.spectrogram_buffer = (
+            SpectrogramBuffer(
+                history_size=256,
+                frequency_bins=512,
+            )
         )
 
         self.spectrum_timer = QTimer()
+
         self.spectrum_timer.timeout.connect(
             self.update_live_spectrum
         )
@@ -210,9 +289,17 @@ class MainWindow(QMainWindow):
 
         ###============================================
         # Add the AI inference display to the right side
-        self.inference_panel = InferencePanel()
-        self.inference_panel.setMinimumWidth(300)
-        self.inference_panel.setMaximumWidth(390)
+        self.inference_panel = (
+            InferencePanel()
+        )
+
+        self.inference_panel.setMinimumWidth(
+            300
+        )
+
+        self.inference_panel.setMaximumWidth(
+            390
+        )
 
         content_layout.addWidget(
             self.inference_panel
@@ -226,7 +313,9 @@ class MainWindow(QMainWindow):
 
         ###============================================
         # Add the device diagnostics panel
-        self.diagnostics_panel = DiagnosticsPanel()
+        self.diagnostics_panel = (
+            DiagnosticsPanel()
+        )
 
         layout.addWidget(
             self.diagnostics_panel
@@ -238,9 +327,18 @@ class MainWindow(QMainWindow):
         ###============================================
 
         ###============================================
+        # Set up the modulation recognition window
+        self.modulation_window = (
+            ModulationWindow()
+        )
+        ###============================================
+
+        ###============================================
         # Set up background inference
-        self.inference_controller = InferenceController(
-            inference_interval_ms=3000
+        self.inference_controller = (
+            InferenceController(
+                inference_interval_ms=3000
+            )
         )
 
         self.inference_controller.detections_ready.connect(
@@ -273,6 +371,10 @@ class MainWindow(QMainWindow):
             self.open_wideband_window
         )
 
+        self.modulation_button.clicked.connect(
+            self.open_modulation_window
+        )
+
         self.frequency_input.returnPressed.connect(
             self.apply_settings
         )
@@ -282,7 +384,10 @@ class MainWindow(QMainWindow):
         )
 
         widget = QWidget()
-        widget.setLayout(layout)
+
+        widget.setLayout(
+            layout
+        )
 
         self.setStyleSheet(
             """
@@ -400,7 +505,9 @@ class MainWindow(QMainWindow):
             """
         )
 
-        self.setCentralWidget(widget)
+        self.setCentralWidget(
+            widget
+        )
 
 
     def update_test_spectrum(self):
@@ -504,9 +611,11 @@ class MainWindow(QMainWindow):
             self.spectrogram_buffer.get_model_image()
         )
 
-        # Get the latest raw I/Q samples for modulation recognition
-        iq_samples = self.receiver.get_iq_samples(
-            1024
+        # Keep the complete latest I/Q block.
+        # The detected RF region will later be isolated
+        # from this block for modulation recognition.
+        iq_samples = (
+            self.receiver.get_iq_samples()
         )
 
         self.inference_controller.update_input(
@@ -529,8 +638,11 @@ class MainWindow(QMainWindow):
         ###============================================
 
 
-    def handle_detections(self, result):
-        """Show TensorRT detections on the RF spectrum."""
+    def handle_detections(
+        self,
+        result,
+    ):
+        """Show RF detections and classify the strongest detected signal."""
 
         predictions = result[
             "predictions"
@@ -554,7 +666,7 @@ class MainWindow(QMainWindow):
             confidence_threshold=0.50,
         )
 
-        visible_detections = (
+        processed_detections = (
             self.inference_panel.update_detections(
                 predictions=predictions,
 
@@ -574,11 +686,78 @@ class MainWindow(QMainWindow):
             )
         )
 
+        visible_detections = len(
+            processed_detections
+        )
+
         self.status_label.setText(
             "Status: Receiving | AI detections: {}".format(
                 visible_detections
             )
         )
+
+        ###============================================
+        # Modulation recognition of detected RF signal
+
+        if (
+            visible_detections == 0
+            or self.receiver is None
+        ):
+            return
+
+        # For now, use the highest-confidence RF detection.
+        # Later this can be expanded to classify every
+        # detected signal separately.
+        selected_detection = max(
+            processed_detections,
+            key=lambda detection: detection[
+                "detector_confidence"
+            ],
+        )
+
+        # Use the I/Q snapshot that belonged to this
+        # specific TensorRT inference request.
+        detector_iq_samples = result.get(
+            "iq_samples"
+        )
+
+        isolated_iq_samples = (
+            self.receiver.get_signal_iq(
+                centre_frequency_mhz=(
+                    selected_detection[
+                        "centre_frequency_mhz"
+                    ]
+                ),
+
+                bandwidth_mhz=(
+                    selected_detection[
+                        "bandwidth_mhz"
+                    ]
+                ),
+
+                sample_count=1024,
+
+                samples=detector_iq_samples,
+            )
+        )
+
+        if isolated_iq_samples is None:
+
+            print(
+                "Unable to isolate I/Q for detected signal."
+            )
+
+            return
+
+        self.inference_controller.classify_signal(
+            iq_samples=isolated_iq_samples,
+
+            signal_information=(
+                selected_detection
+            ),
+        )
+
+        ###============================================
 
 
     def handle_modulation_result(
@@ -594,8 +773,18 @@ class MainWindow(QMainWindow):
             )
         )
 
+        # Send the latest classification,
+        # RF information and isolated I/Q samples
+        # to the modulation recognition window.
+        self.modulation_window.update_result(
+            result
+        )
 
-    def handle_inference_status(self, status):
+
+    def handle_inference_status(
+        self,
+        status,
+    ):
         """Update the GUI using the current inference state."""
 
         self.inference_panel.set_status(
@@ -615,7 +804,10 @@ class MainWindow(QMainWindow):
             )
 
 
-    def handle_inference_error(self, error):
+    def handle_inference_error(
+        self,
+        error,
+    ):
         """Display an inference error."""
 
         print(
@@ -774,7 +966,18 @@ class MainWindow(QMainWindow):
         self.wideband_window.activateWindow()
 
 
-    def closeEvent(self, event):
+    def open_modulation_window(self):
+        """Open the live modulation recognition window."""
+
+        self.modulation_window.show()
+        self.modulation_window.raise_()
+        self.modulation_window.activateWindow()
+
+
+    def closeEvent(
+        self,
+        event,
+    ):
         """Stop the receiver and inference thread when closing the GUI."""
 
         self.stop_scan()
@@ -789,6 +992,7 @@ app = QApplication(
 )
 
 window = MainWindow()
+
 window.show()
 
 app.exec()
