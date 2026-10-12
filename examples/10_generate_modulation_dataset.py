@@ -1,7 +1,7 @@
 """Generate a synthetic modulation dataset for RAVEN."""
 
 """
-Use the following command to generate a dataset with 1000 frames per modulation type,
+Use the following command to generate a dataset with 1000 frames per modulation type, with nearly perfect SNR (100 dB):
 
 python3 examples/10_generate_modulation_dataset.py \
     --snr-min 100 \
@@ -183,7 +183,7 @@ def generate_unknown_frame(sample_count=1024):
 def generate_frame(
     modulation,
     sample_count=1024,
-    snr_db=20.0,
+    snr_db=10.0,
 ):
     """Generate one synthetic I/Q frame."""
 
