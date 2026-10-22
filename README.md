@@ -19,6 +19,13 @@ RAVEN is being developed as part of Project EER.2 under the Future Research Care
 - Output saving for captured scan segments and stitched results
 - Device diagnostics display placeholders
 
+## Study Checklist
+
+[Download the RAVEN Study Checklist](docs/RAVEN_Study_Checklist.html)
+and open it in a browser. It includes readings, exercises and self-test
+questions covering RF sampling, signal processing, AI and edge inference.
+Checkbox progress and notes are saved in the browser.
+
 ## Repository Structure
 
 ```text
@@ -29,10 +36,3 @@ EER2-RAVEN/
 ├── dataset/         # Captured/labelled data where applicable
 ├── pre-existing/    # Deepwave/platform material kept for reference
 └── README.md
-
-## Study Checklist
-
-[Download the RAVEN Study Checklist](docs/RAVEN_Study_Checklist.html)
-and open it in a browser. It includes readings, exercises and self-test
-questions covering RF sampling, signal processing, AI and edge inference.
-Checkbox progress and notes are saved in the browser.
