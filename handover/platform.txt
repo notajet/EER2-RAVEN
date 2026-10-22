@@ -1,0 +1,1 @@
+Linux notajet-desktop 4.9.253-airstack0.5.0-rt168-tegra #1 SMP PREEMPT RT Wed Aug 25 22:19:10 CEST 2021 aarch64 aarch64 aarch64 GNU/Linux
